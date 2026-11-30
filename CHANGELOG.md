@@ -4,6 +4,9 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Changed**
+- **FFmpeg 9.0.3.** The bundled FFmpeg moves up from 9.0.2 to the newest bug-fix release on its branch. What WaxOn and WaxOff write is unchanged: in a comparison of the two builds over 17 test files, every stage of both chains came out bit-identical, and MP3 exports differ only in the FFmpeg version written into their tag.
+
 ## [2.17.1] — 2026-11-13
 
 Updating is sturdier. Most of this takes effect from the update after this one, because the version you have now installs this one.
