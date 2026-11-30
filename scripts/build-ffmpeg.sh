@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-ffmpeg.sh — Build the pinned audio-only static ffmpeg/ffprobe for bundling.
 #
-# Produces LGPL-2.1-or-later binaries: FFmpeg 9.0.2 with libmp3lame (LAME 4.0),
+# Produces LGPL-2.1-or-later binaries: FFmpeg 9.0.3 with libmp3lame (LAME 4.0),
 # NO --enable-gpl / --enable-nonfree, no video/image external libraries. This is
 # the Corresponding Source recipe — provenance is ours, not a third-party build.
 #
@@ -37,9 +37,9 @@ PBXPROJ="$PROJECT_DIR/WaxOnWaxOff.xcodeproj/project.pbxproj"
 OUT_DIR="${1:-$PROJECT_DIR/build/ffmpeg-audio}"
 
 # --- Pinned sources (SHA-256 verified; see Vendor/README.md) --------------------
-FFMPEG_VERSION="9.0.2"
+FFMPEG_VERSION="9.0.3"
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
-FFMPEG_SHA="8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+FFMPEG_SHA="ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da"
 LAME_VERSION="4.0"
 LAME_URL="https://downloads.sourceforge.net/project/lame/lame/${LAME_VERSION}/lame-${LAME_VERSION}.tar.gz"
 LAME_SHA="3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb"
