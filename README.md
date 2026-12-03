@@ -77,8 +77,8 @@ Requires macOS 15.0+ on Apple Silicon. On macOS 14 (Sonoma), use [WaxOn/WaxOff 2
 ---
 
 ## Operational Specifications
-* **Waveform Audit:** Real-time waveform preview with dB scaling.
-* **Metadata Stats:** RMS, Peak, Crest Factor, Integrated LUFS, and Floor estimation.
+* **Waveform Audit:** Waveform preview with dB scaling, coloured by short-term loudness so the loudest stretches stand out, with a hover readout of time and loudness.
+* **Metadata Stats:** RMS, Peak, Crest Factor, Integrated LUFS, Loudest (the loudest 3 s and where it starts), and Floor estimation.
 * **Concurrency:** Adaptive batch processing — scales with available CPU cores.
 * **Environment:** macOS 15.0+ (Sequoia) on **Apple Silicon (M-series) Macs** (arm64). Intel Macs are not supported.
 * **Dependencies:** Bundled FFmpeg; no external installation required.
