@@ -352,7 +352,10 @@ struct WaxOffMainView: View {
                             }
                         }
 
-                        WaveformView(waveformData: file.selectedOutput?.waveform ?? file.waveform)
+                        WaveformView(
+                            waveformData: file.selectedOutput?.waveform ?? file.waveform,
+                            failed: file.status.isError
+                        )
                             .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
                             .background(.black.opacity(0.05))
                             .clipShape(RoundedRectangle(cornerRadius: 8))

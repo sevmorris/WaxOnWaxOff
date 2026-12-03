@@ -18,19 +18,28 @@ struct AudioStats: Equatable, Sendable {
     /// Estimated noise floor in dBFS (10th percentile of block RMS values).
     /// nil if not enough blocks to estimate.
     let noiseFloor: Double?
+    /// The loudest 3 s short-term loudness (LUFS, EBU Tech 3341). nil when
+    /// the file is shorter than one window.
+    let loudestShortTerm: Double?
+    /// Where that loudest window starts, in seconds.
+    let loudestShortTermStart: TimeInterval?
 
     init(
         rms: Double,
         peak: Double,
         crest: Double,
         lufs: Double,
-        noiseFloor: Double? = nil
+        noiseFloor: Double? = nil,
+        loudestShortTerm: Double? = nil,
+        loudestShortTermStart: TimeInterval? = nil
     ) {
         self.rms = rms
         self.peak = peak
         self.crest = crest
         self.lufs = lufs
         self.noiseFloor = noiseFloor
+        self.loudestShortTerm = loudestShortTerm
+        self.loudestShortTermStart = loudestShortTermStart
     }
 }
 
@@ -44,6 +53,11 @@ enum FileStatus: Equatable, Sendable {
     /// or WaxOff's format is Both (WAV first).
     case processed(outputURLs: [URL])
     case error(String)
+
+    var isError: Bool {
+        if case .error = self { return true }
+        return false
+    }
 }
 
 /// One rendered output plus whatever has been measured about it. A row keeps

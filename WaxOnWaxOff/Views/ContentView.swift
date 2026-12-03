@@ -232,7 +232,10 @@ struct ContentView: View {
                         }
                     }
 
-                    WaveformView(waveformData: file.selectedOutput?.waveform ?? file.waveform)
+                    WaveformView(
+                        waveformData: file.selectedOutput?.waveform ?? file.waveform,
+                        failed: file.status.isError
+                    )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.black.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 8))

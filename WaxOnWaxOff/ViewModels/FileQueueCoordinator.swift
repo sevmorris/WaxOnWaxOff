@@ -20,7 +20,6 @@ final class FileQueueCoordinator {
 
     private var analysisTasks: [UUID: Task<Void, Never>] = [:]
     private var analysisInfoTasks: [UUID: Task<Void, Never>] = [:]
-    private var waveformTasks: [UUID: Task<Void, Never>] = [:]
     /// Output analyses in flight, per row. A row can have one per output —
     /// they're started lazily as the user switches between them and left in
     /// place until the row is re-rendered or removed, so the array is bounded
@@ -100,18 +99,19 @@ final class FileQueueCoordinator {
         Task { [weak self] in
             guard let self else { return }
             // At most analysisConcurrency files start analysis simultaneously. Each
-            // slot calls the three per-file methods and then holds until the
+            // slot calls the two per-file methods and then holds until the
             // analysis Task finishes, so ffprobe/AVFoundation concurrency is
             // actually bounded rather than just task-spawning being bounded.
-            // Waveform and fileInfo tasks continue beyond the gate; they are
-            // lighter than analysis (no ffprobe subprocess). Task dicts are still
-            // populated by the per-file methods for individual cancellation.
+            // Analysis also builds the waveform, from the same decode, so a file
+            // waiting for a slot shows its waveform's spinner until it gets one.
+            // The fileInfo task continues beyond the gate; it reads only the
+            // header. Task dicts are still populated by the per-file methods
+            // for individual cancellation.
             _ = try? await runBoundedConcurrent(inputs: newFiles, limit: limit) { [weak self] file in
                 guard let self else { return }
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     self.analyzeFile(file)
-                    self.generateWaveform(file)
                     self.analyzeFileInfo(file)
                 }
                 // Await the analysis task to hold the slot. If the file was removed
@@ -151,11 +151,9 @@ final class FileQueueCoordinator {
         for id in ids {
             analysisTasks[id]?.cancel()
             analysisInfoTasks[id]?.cancel()
-            waveformTasks[id]?.cancel()
             outputAnalysisTasks[id]?.forEach { $0.cancel() }
             analysisTasks.removeValue(forKey: id)
             analysisInfoTasks.removeValue(forKey: id)
-            waveformTasks.removeValue(forKey: id)
             outputAnalysisTasks.removeValue(forKey: id)
         }
     }
@@ -323,9 +321,12 @@ final class FileQueueCoordinator {
                     analysisTasks.removeValue(forKey: file.id)
                     return
                 }
-                let stats = try await AudioAnalyzer.analyze(url: file.url, noiseFloorHighPassHz: hpf)
+                // One decode for stats and waveform; the waveform carries the
+                // short-term loudness the stats pass measured.
+                let (stats, waveform) = try await AudioAnalyzer.analyzeWithWaveform(url: file.url, noiseFloorHighPassHz: hpf)
                 if let idx = files.firstIndex(where: { $0.id == file.id }) {
                     files[idx].status = .ready(stats)
+                    files[idx].waveform = waveform
                 }
             } catch {
                 if let idx = files.firstIndex(where: { $0.id == file.id }) {
@@ -335,20 +336,5 @@ final class FileQueueCoordinator {
             analysisTasks.removeValue(forKey: file.id)
         }
         analysisTasks[file.id] = task
-    }
-
-    private func generateWaveform(_ file: FileItem) {
-        let task = Task {
-            do {
-                let waveform = try await WaveformGenerator.generate(url: file.url)
-                if let idx = files.firstIndex(where: { $0.id == file.id }) {
-                    files[idx].waveform = waveform
-                }
-            } catch {
-                fileQueueLogger.debug("Waveform failed: \(error.localizedDescription, privacy: .public)")
-            }
-            waveformTasks.removeValue(forKey: file.id)
-        }
-        waveformTasks[file.id] = task
     }
 }
