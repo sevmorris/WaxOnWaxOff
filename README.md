@@ -4,9 +4,9 @@
 <p align="center">
   <strong>Podcast Audio Prep Utility</strong>
   <br />
-  <strong>Version:</strong> 2.17.2
+  <strong>Version:</strong> 2.18.0
   <br />
-  <a href="https://github.com/sevmorris/WaxOnWaxOff/releases/latest/download/WaxOnWaxOff-v2.17.2.dmg"><strong>Download Latest (DMG)</strong></a>
+  <a href="https://github.com/sevmorris/WaxOnWaxOff/releases/latest/download/WaxOnWaxOff-v2.18.0.dmg"><strong>Download Latest (DMG)</strong></a>
   <br />
   <a href="https://sevmorris.github.io/WaxOnWaxOff/">App Page</a>
   ·
