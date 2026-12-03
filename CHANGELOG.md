@@ -16,7 +16,7 @@ The waveform now shows where a recording is loudest.
 - **A file that fails analysis says "No waveform"** instead of showing a spinner that never stops.
 
 **Documentation**
-- The manual describes the loudness colours, the ▼ marker and the hover readout, adds LOUDEST to the stats it lists, and has a tip on finding the loudest stretch to set a compressor. The theory page explains how short-term loudness is measured and laid over the waveform, and which processing changes the colours. The README lists the colours and the new stat, and the WaxOn screenshot is reshot to show them.
+- The manual describes the loudness colours, the ▼ marker and the hover readout, adds LOUDEST to the stats it lists, and has a tip on finding the loudest stretch to set a compressor. The theory page explains how short-term loudness is measured and laid over the waveform, and which processing changes the colours. The README lists the colours and the new stat, and both screenshots are reshot to show them: WaxOn on a raw interview, WaxOff on a levelled mix, where the colours stay in the middle of the scale.
 
 **Developer**
 - `ShortTermLoudness` builds the 3-second series from the K-weighted energy of each 100 ms hop, which `AudioAnalyzer` already computed for its gating blocks and then discarded. Sources use `analyzeWithWaveform`, so `WaveformGenerator.generate` and its separate decode are gone. `LoudnessMapTests` covers the series, the mapping onto waveform buckets, the colour scale and the analyzer end to end.
