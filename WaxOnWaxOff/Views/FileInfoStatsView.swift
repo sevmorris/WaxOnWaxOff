@@ -61,6 +61,10 @@ struct FileInfoStatsView: View {
                           help: showingOutput
                             ? "Integrated loudness (ITU-R BS.1770) of the processed file."
                             : "Integrated loudness of the source file before WaxOn/WaxOff processing.")
+                if let loudest = stats?.loudestShortTerm, let start = stats?.loudestShortTermStart {
+                    statBlock("LOUDEST", String(format: "%.1f @ ", loudest) + ClockTime.string(start),
+                              help: "The loudest 3 seconds: short-term loudness (LUFS, EBU R128) and where that stretch starts. ▼ on the waveform marks it — a good spot to check a compressor.")
+                }
                 if let nf = stats?.noiseFloor {
                     statBlock("FLOOR", String(format: "%.1f dBFS", nf),
                               valueColor: noiseFloorColor(nf),
@@ -129,13 +133,7 @@ struct FileInfoStatsView: View {
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {
-        let total = Int(seconds)
-        let h = total / 3600
-        let m = (total % 3600) / 60
-        let s = total % 60
-        return h > 0
-            ? String(format: "%d:%02d:%02d", h, m, s)
-            : String(format: "%d:%02d", m, s)
+        ClockTime.string(seconds)
     }
 
     private func formatBR(_ bps: Double) -> String {

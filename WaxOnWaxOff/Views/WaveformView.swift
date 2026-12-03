@@ -2,17 +2,39 @@ import SwiftUI
 
 struct WaveformView: View {
     let waveformData: WaveformData?
+    /// The file failed analysis, so no waveform is coming: show that instead
+    /// of a spinner that never stops.
+    var failed: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
 
     private let dbLevels: [Double] = [0, -6, -12, -24, -48]
 
     var body: some View {
         Group {
             if let data = waveformData {
-                if data.channelCount >= 2 {
-                    stereoView(data: data)
-                } else {
-                    monoView(peaks: data.peaks)
+                let stereo = data.channelCount >= 2
+                HStack(spacing: 4) {
+                    dbScale(sectionCount: stereo ? 2 : 1).frame(width: 32)
+                    Group {
+                        if stereo {
+                            stereoView(data: data)
+                        } else {
+                            monoView(data: data)
+                        }
+                    }
+                    .overlay {
+                        if let map = data.loudness { LoudnessOverlay(map: map) }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if data.loudness != nil { LoudnessLegend().padding(4) }
+                    }
                 }
+            } else if failed {
+                Text("No waveform")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -20,35 +42,47 @@ struct WaveformView: View {
         }
     }
 
-    private func monoView(peaks: [Float]) -> some View {
-        HStack(spacing: 4) {
-            dbScale(sectionCount: 1).frame(width: 32)
-            ZStack {
-                dbGridLines
-                WaveformShape(peaks: peaks)
-                    .fill(LinearGradient(colors: [.brandAccent, Color(red: 0.918, green: 0.722, blue: 0.278)], startPoint: .leading, endPoint: .trailing))
+    /// The heat map when short-term loudness is known: one gradient stop per
+    /// bucket, at the same x the shape puts that bucket's peak. Otherwise
+    /// (a file under 3 s) the plain accent-to-gold gradient.
+    private func waveformFill(_ data: WaveformData) -> AnyShapeStyle {
+        if let map = data.loudness, map.shortTerm.count > 1 {
+            let n = CGFloat(map.shortTerm.count)
+            let stops = map.shortTerm.indices.map { i in
+                Gradient.Stop(
+                    color: LoudnessColorScale.color(relativeLU: map.relative(i), scheme: colorScheme),
+                    location: (CGFloat(i) + 0.5) / n
+                )
             }
+            return AnyShapeStyle(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing))
+        }
+        return AnyShapeStyle(LinearGradient(colors: [.brandAccent, Color(red: 0.918, green: 0.722, blue: 0.278)], startPoint: .leading, endPoint: .trailing))
+    }
+
+    private func monoView(data: WaveformData) -> some View {
+        ZStack {
+            dbGridLines
+            WaveformShape(peaks: data.peaks)
+                .fill(waveformFill(data))
         }
     }
 
     private func stereoView(data: WaveformData) -> some View {
-        HStack(spacing: 4) {
-            dbScale(sectionCount: 2).frame(width: 32)
-            VStack(spacing: 1) {
-                channelView(peaks: data.channelPeaks[0], label: "L")
-                Rectangle()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(height: 1)
-                channelView(peaks: data.channelPeaks[1], label: "R")
-            }
+        let fill = waveformFill(data)
+        return VStack(spacing: 1) {
+            channelView(peaks: data.channelPeaks[0], label: "L", fill: fill)
+            Rectangle()
+                .fill(Color.primary.opacity(0.12))
+                .frame(height: 1)
+            channelView(peaks: data.channelPeaks[1], label: "R", fill: fill)
         }
     }
 
-    private func channelView(peaks: [Float], label: String) -> some View {
+    private func channelView(peaks: [Float], label: String, fill: AnyShapeStyle) -> some View {
         ZStack(alignment: .topLeading) {
             dbGridLines
             WaveformShape(peaks: peaks)
-                .fill(LinearGradient(colors: [.brandAccent, Color(red: 0.918, green: 0.722, blue: 0.278)], startPoint: .leading, endPoint: .trailing))
+                .fill(fill)
             Text(label)
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -172,6 +206,87 @@ struct WaveformShape: Shape {
         path.closeSubpath()
 
         return path
+    }
+}
+
+/// Over the heat-mapped waveform: a marker on the loudest stretch, and a
+/// cursor line with a time and short-term loudness readout while the pointer
+/// hovers. Its own view, so hover updates don't rebuild the waveform's
+/// gradient.
+private struct LoudnessOverlay: View {
+    let map: LoudnessMap
+    @State private var hoverX: CGFloat?
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let n = map.shortTerm.count
+            ZStack(alignment: .topLeading) {
+                if let hottest = map.hottestBucket {
+                    Image(systemName: "arrowtriangle.down.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.primary.opacity(0.75))
+                        .position(x: (CGFloat(hottest) + 0.5) / CGFloat(n) * w, y: 5)
+                        .accessibilityLabel("Loudest stretch")
+                }
+                if let x = hoverX, w > 0 {
+                    let bucket = min(n - 1, max(0, Int(x / w * CGFloat(n))))
+                    let flip = x > w / 2
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.45))
+                        .frame(width: 1, height: h)
+                        .position(x: x, y: h / 2)
+                    readout(bucket: bucket)
+                        .frame(width: w, height: h, alignment: flip ? .topTrailing : .topLeading)
+                        .offset(x: flip ? -(w - x) - 6 : x + 6, y: 14)
+                }
+            }
+            .frame(width: w, height: h)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point): hoverX = point.x
+                case .ended: hoverX = nil
+                }
+            }
+        }
+    }
+
+    private func readout(bucket: Int) -> some View {
+        let lufs = map.shortTerm[bucket]
+        let rel = map.relative(bucket)
+        let time = ClockTime.string(Double(bucket) * map.bucketSeconds)
+        // Pauses read −120 LUFS or so; below −70 there is nothing to measure.
+        let level = lufs > -70 ? String(format: "%.1f LUFS  %+.1f LU", lufs, rel) : "silence"
+        return Text("\(time)  \(level)")
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundStyle(.primary)
+            .fixedSize()
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+/// What the heat map's colours mean.
+private struct LoudnessLegend: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(String(format: "%+.0f", LoudnessColorScale.range.lowerBound))
+            Capsule()
+                .fill(LinearGradient(gradient: LoudnessColorScale.gradient(for: colorScheme), startPoint: .leading, endPoint: .trailing))
+                .frame(width: 56, height: 6)
+            Text(String(format: "%+.0f LU", LoudnessColorScale.range.upperBound))
+        }
+        .font(.system(size: 9, design: .monospaced))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+        .help("Colour shows short-term loudness (3 s windows) against this file's integrated loudness. ▼ marks the loudest stretch.")
     }
 }
 

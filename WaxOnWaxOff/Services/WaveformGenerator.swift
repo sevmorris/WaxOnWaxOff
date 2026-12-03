@@ -7,64 +7,9 @@ struct WaveformData: Sendable, Equatable {
     let peaks: [Float]           // Mixed-down peak values per bucket
     let channelPeaks: [[Float]]  // Per-channel peak values; index 0 = L, 1 = R
     let channelCount: Int        // Number of channels in source audio
-}
-
-enum WaveformGenerator {
-    static func generate(url: URL, targetSamples: Int = 500) async throws -> WaveformData {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let data = try processAudio(url: url, targetSamples: targetSamples)
-                    continuation.resume(returning: data)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
-    }
-
-    private static func processAudio(url: URL, targetSamples: Int) throws -> WaveformData {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            throw ProcessingError.analysisError("File does not exist")
-        }
-
-        let file = try AVAudioFile(forReading: url)
-        let format = file.processingFormat
-        let totalFrames = Int(file.length)
-
-        guard totalFrames > 0 else {
-            throw ProcessingError.analysisError("Audio file is empty")
-        }
-
-        // Read in chunks to avoid loading the entire file into RAM
-        let chunkSize: AVAudioFrameCount = 32768
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunkSize) else {
-            throw ProcessingError.analysisError("Could not create audio buffer")
-        }
-
-        var accumulator = VDSPWaveformAccumulator(
-            totalFrames: totalFrames,
-            channels: Int(format.channelCount),
-            targetSamples: targetSamples,
-            chunkCapacity: Int(chunkSize)
-        )
-
-        file.framePosition = 0
-
-        while file.framePosition < file.length {
-            do {
-                try file.read(into: buffer)
-            } catch {
-                if accumulator.globalFrame > 0 { break }
-                throw ProcessingError.analysisError("Error reading audio: \(error.localizedDescription)")
-            }
-
-            if buffer.frameLength == 0 { break }
-            try accumulator.consume(buffer)
-        }
-
-        return accumulator.finish()
-    }
+    /// Short-term loudness per bucket, for the heat-map colouring. nil until
+    /// the stats pass has measured it, or for a file shorter than 3 s.
+    var loudness: LoudnessMap? = nil
 }
 
 /// vDSP-accelerated engine for waveform bucketing: per-channel bucket peaks via
@@ -73,7 +18,8 @@ enum WaveformGenerator {
 /// per-frame integer division and nested-array indexing of a scalar loop.
 struct VDSPWaveformAccumulator {
     private let channels: Int
-    private let samplesPerBucket: Int
+    /// Source frames per bucket (the last bucket may hold fewer).
+    let samplesPerBucket: Int
     private let actualBuckets: Int
     private let capacity: Int
 

@@ -94,9 +94,9 @@ enum AudioAnalyzer {
     }
 
     /// Combined single-decode pass: full stats analysis plus waveform bucketing
-    /// from one stream of the file. The post-render refresh previously decoded
-    /// the rendered WAV twice — once per consumer; this feeds both accumulators
-    /// from the same chunk stream. The math of each consumer is unchanged.
+    /// from one stream of the file, used for sources and rendered outputs alike.
+    /// Feeding both accumulators from the same chunk stream saves a decode, and
+    /// lets the waveform carry the short-term loudness the stats pass measured.
     static func analyzeWithWaveform(
         url: URL,
         noiseFloorHighPassHz: Double = 80,
@@ -216,7 +216,17 @@ enum AudioAnalyzer {
                 try waveform.consume(buffer)
             }
 
-            return (try analysis.finish(), waveform.finish())
+            let stats = try analysis.finish()
+            var wave = waveform.finish()
+            wave.loudness = ShortTermLoudness.map(
+                series: analysis.shortTerm,
+                hopFrames: analysis.hopFrames,
+                bucketFrames: waveform.samplesPerBucket,
+                bucketCount: wave.peaks.count,
+                sampleRate: format.sampleRate,
+                integrated: stats.lufs
+            )
+            return (stats, wave)
         }
     }
 
@@ -271,13 +281,18 @@ private struct VDSPAnalysisAccumulator {
     private var nfBuf: [Double]
 
     // Gating state — identical semantics to the scalar engine.
-    private let hopFrames: Int
+    let hopFrames: Int
     private let hopsPerBlock = 4
     private var hopChannelSumSq: [Double]
     private var hopFramesElapsed = 0
     private var hopHistorySS: [[Double]]
     private var hopHistoryFrames: [Int] = []
     private var blockLoudnessEnergies = [Double]()
+    /// Σ over channels of each 100 ms hop's K-weighted sum of squares — the
+    /// raw material for the 3 s short-term loudness series.
+    private var hopEnergies = [Double]()
+    /// Short-term loudness (LUFS), one per full 3 s window, filled by finish().
+    private(set) var shortTerm: [Double] = []
     private let nfBlockFrames: Int
     private var nfBlockMonoSumSq: Double = 0
     private var nfBlockFramesElapsed = 0
@@ -405,6 +420,7 @@ private struct VDSPAnalysisAccumulator {
 
             // 100 ms hop boundary: push hop into ring, possibly emit a block.
             if hopFramesElapsed >= hopFrames {
+                hopEnergies.append(hopChannelSumSq.reduce(0, +))
                 for ch in 0..<channels {
                     hopHistorySS[ch].append(hopChannelSumSq[ch])
                     if hopHistorySS[ch].count > hopsPerBlock { hopHistorySS[ch].removeFirst() }
@@ -470,6 +486,8 @@ private struct VDSPAnalysisAccumulator {
         let peakDb = 20 * log10(max(peak, 1e-12))
         let crestDb = peakDb - rmsDb
         let lufs = AudioAnalyzer.computeGatedLUFS(blockEnergies: blockLoudnessEnergies)
+        shortTerm = ShortTermLoudness.series(hopEnergies: hopEnergies, hopFrames: hopFrames)
+        let loudest = ShortTermLoudness.loudest(series: shortTerm, hopSeconds: Double(hopFrames) / sr)
 
         let noiseFloor: Double?
         if blockRmsValues.count >= 5 {
@@ -489,7 +507,9 @@ private struct VDSPAnalysisAccumulator {
             peak: peakDb,
             crest: crestDb,
             lufs: lufs,
-            noiseFloor: noiseFloor
+            noiseFloor: noiseFloor,
+            loudestShortTerm: loudest?.lufs,
+            loudestShortTermStart: loudest?.start
         )
     }
 }
