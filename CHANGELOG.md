@@ -4,6 +4,8 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.18.0] — 2026-12-03
+
 The waveform now shows where a recording is loudest.
 
 **Added**
