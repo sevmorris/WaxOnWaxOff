@@ -508,7 +508,7 @@
     <p>Both modes share the same window layout, divided into four areas.</p>
 
     <h3>Toolbar</h3>
-    <p>The top bar contains the mode switcher (WaxOn | WaxOff) on the left. The Preset picker is next to it. The <strong>Process</strong> button is after the Preset picker. When a batch runs, the Process button becomes Cancel. In WaxOff, the buttons change again when the delivery is complete and the verification continues. Refer to <a href="#waxoff-verification">Verification</a>. The settings-sidebar toggle is at the far right of the toolbar. The toolbar holds only the controls that apply to all the files. The controls that apply to one row are in the file-list bar. Refer to <a href="#file-list-bar">File List Bar</a> below.</p>
+    <p>The top bar contains the mode switcher (WaxOn | WaxOff) on the left. The Preset picker is next to it. The <strong>Process</strong> button is after the Preset picker. When a batch runs, the Process button becomes Cancel. In WaxOff, the buttons change again when the delivery is complete and the verification continues. Refer to <a href="#waxoff-verification">Verification</a>. The Console toggle and the Settings sidebar toggle are at the far right of the toolbar. The icon of a toggle is orange while its pane shows. The toolbar holds only the controls that apply to all the files. The controls that apply to one row are in the file-list bar. Refer to <a href="#file-list-bar">File List Bar</a> below.</p>
 
     <h3>File List</h3>
     <p>The left panel shows all the loaded files. Each row shows the filename and a status label. Drag a row to change its position. Drag the vertical divider to change the size of the panel. You can also drag a folder onto the list. The app scans the folder and its subfolders for supported audio files.</p>
@@ -549,7 +549,7 @@
     <p>The scale is relative to each file. Thus a raw recording at −30 LUFS and a finished mix at −16 LUFS use the full range of colours. The colours show where a file is louder or quieter than its own average.</p>
     <p>A ▼ above the waveform marks the loudest 3 seconds of the file. The <strong>LOUDEST</strong> stat below the waveform gives the level and the start time of that part. Refer to <a href="#file-stats">File Stats</a>. Put the pointer on the waveform to see the time at that position, the short-term loudness in LUFS, and the difference from the integrated loudness in LU.</p>
     <p>A file that is shorter than 3 seconds has no short-term loudness. Its waveform shows in one orange-to-gold gradient, with no legend and no ▼.</p>
-    <p>A toggle button in the top-right corner changes between the waveform view and the <strong>Console</strong>. The Console is a scrollable log. It shows what the app does during processing. The Verbose checkbox shows more detail, such as the filter parameters and the loudness measurements for each file. The app keeps the Verbose setting after you restart it.</p>
+    <p>The Console toggle in the toolbar changes between the waveform view and the <strong>Console</strong>. The Console is a scrollable log. It shows what the app does during processing. The Verbose checkbox shows more detail, such as the filter parameters and the loudness measurements for each file. The app keeps the Verbose setting after you restart it.</p>
 
     <h3>Settings Sidebar</h3>
     <p>A collapsible panel on the right edge of the window holds the output format settings for the current mode. These are the sample rate, the channels, and the output directory. In WaxOn it also holds Original Files, which sets what happens to the source files after a batch. To open or close the panel, click the sliders icon at the far right of the toolbar.</p>
@@ -692,8 +692,8 @@
         </tr>
         <tr>
           <td>Original Files</td>
-          <td>Keep · Trash · default Keep</td>
-          <td>Keep leaves the source files where they are. Trash moves each source file to the Trash when the batch is complete, if WaxOn wrote all its output files. Refer to <a href="#waxon-originals">Original Files</a> below. A preset does not change this setting.</td>
+          <td>Move originals to Trash when done · checkbox · default off</td>
+          <td>When this checkbox is off, the source files stay where they are. When it is on, WaxOn moves each source file to the Trash when the batch is complete, if WaxOn wrote all its output files. Refer to <a href="#waxon-originals">Original Files</a> below. A preset does not change this setting.</td>
         </tr>
       </tbody>
     </table>
@@ -751,7 +751,7 @@
     <p>By default, WaxOn writes the output files to the folder of the source file. If you set a custom output directory, WaxOn writes all the files to that directory. If it cannot write to either location, WaxOn uses <code>~/Music/WaxOnWaxOff/</code> instead. If it cannot create or write to that folder, WaxOn uses the Desktop as the last choice. WaxOn asks you to confirm this if more than one file in the batch goes there. WaxOn overwrites an existing file with the same name.</p>
 
     <h3 id="waxon-originals">Original Files</h3>
-    <p>When <strong>Original Files</strong> is set to Trash, WaxOn moves the source files to the Trash after the batch is complete. It moves a source file only if WaxOn wrote all of its output files. For Split L/R, that is both files. A file that fails keeps its original. If you add the same file two times and one of the jobs fails, WaxOn keeps the original.</p>
+    <p>When <strong>Move originals to Trash when done</strong> is on, WaxOn moves the source files to the Trash after the batch is complete. It moves a source file only if WaxOn wrote all of its output files. For Split L/R, that is both files. A file that fails keeps its original. If you add the same file two times and one of the jobs fails, WaxOn keeps the original.</p>
     <p>If you cancel a batch, WaxOn keeps all the originals, including those of the files that are complete. If the volume of a source file has no Trash, as on many network shares, WaxOn does not delete the file. It writes a warning to the Console, and the file stays in its folder. The Console shows each file that WaxOn moves to the Trash. To restore a file, open the Trash in the Finder.</p>
   </section>
 

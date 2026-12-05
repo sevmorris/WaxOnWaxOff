@@ -11,17 +11,22 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 - **A disabled knob turns grey** as well as faint, instead of brown.
 - **The divider beside the file list is a thin line** like the window's other dividers. It still drags to resize the list.
 - **WaxOff's list bar shows Clear All by name**, as WaxOn's does. Its Metadata button shows only its tag icon, so the bar fits.
+- **Every either/or setting in the settings panel is a segmented control.** Sample Rate, WaxOn's Source Channel and WaxOff's Channels were an on/off switch between two labels, which did not say which side was on. They now work like WAV/MP3/Both and Mono/Stereo/Split L/R, and every one lines up with the panel's headings.
+- **Original Files is a checkbox:** "Move originals to Trash when done", off by default as Keep was.
+- **Process is an orange button** while it can start a batch.
+- **The Console and Settings toggles sit together at the right of the toolbar.** The Console button used to float over the top-right corner of the waveform, and the Settings button had the same sliders icon as the Preset menu beside it. Each toggle's icon turns orange while its pane shows, and the Settings toggle has the standard sidebar icon.
 
 **Fixed**
 - **The MP3 Bitrate control fits the settings panel.** "192 kbps" ran past the panel's edge. The choices now read 128, 160 and 192, with the unit in the heading.
 - **WaxOff's Output caption describes the selected choice.** It always said "Both writes a WAV file and an MP3 file.", even with WAV or MP3 selected.
 - **A disabled setting keeps its heading and caption readable.** The whole row used to fade, which hid the heading and the caption that says why the setting is off. Now only the control fades, and WaxOff's Channels caption says when that setting applies.
+- **VoiceOver names every control in the settings panel.** Its pickers had empty labels.
 
 **Documentation**
-- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does.
+- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does. The manual and the README describe the Original Files checkbox and the toolbar's Console toggle.
 
 **Developer**
-- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `LabeledToggleSwitch` dims itself under `.disabled`.
+- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `WindowPaneToggles` holds the two toolbar toggles for both modes. `LabeledToggleSwitch`, the switch between two labels, is gone: nothing uses it.
 
 ## [2.18.0] — 2026-12-03
 
