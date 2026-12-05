@@ -235,20 +235,14 @@ final class SelfUpdaterTests: XCTestCase {
     }
 
     func testStagesAVettedCopyFromASignedImageAndDetachesIt() throws {
-        let source = folder.appendingPathComponent("source", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        _ = try makeApp(at: source.appendingPathComponent("Fake.app"))
-        let dmg = try makeDiskImage(holding: source.appendingPathComponent("Fake.app"))
-        let installed = try makeApp(at: folder.appendingPathComponent("Installed.app"), version: "1.0.0lr")
-
-        let staged = try SelfUpdater.stage(diskImage: dmg, replacing: installed, expected: expected())
+        let fixture = try makeFixture()
+        let staged = try stage(fixture, intoHolder: false).get()
         defer { SelfUpdater.discard(staged) }
 
         XCTAssertEqual(staged.lastPathComponent, "Installed.app", "takes the name of the copy it replaces")
         XCTAssertTrue(SelfUpdater.isSigned(staged, requirement: Self.requirement))
         // The mount point is empty again once the image is detached.
-        let mountPoint = dmg.deletingLastPathComponent().appendingPathComponent("mount")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: mountPoint.path), [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.mountPoint.path), [])
     }
 
     func testRefusesToMountAnUnsignedImage() throws {
@@ -326,14 +320,40 @@ final class SelfUpdaterTests: XCTestCase {
         return Fixture(dmg: dmg, installed: installed, holder: holder)
     }
 
-    /// The real tools, except that `tool` (with `verb` as its first argument,
-    /// when given) ends as `outcome` without running.
-    private func tools(where tool: String, verb: String? = nil,
-                       endsAs outcome: SelfUpdater.Tools.Outcome) -> SelfUpdater.Tools {
-        SelfUpdater.Tools { name, arguments, deadline, isCancelled in
+    /// Stages the fixture's image with the real tools, except that `tool` (with
+    /// `verb` as its first argument, when given) ends as `outcome` without
+    /// running. `intoHolder: false` lets staging make its own folder.
+    ///
+    /// hdiutil fails now and then on a busy machine when it mounts an image,
+    /// as when it builds one, and these tests check what staging does around
+    /// the mount, not whether hdiutil manages one. So a real mount that fails
+    /// skips the test, as a failure to build the image does. It used
+    /// to fail whatever the test was checking: on GitHub's macOS 27 runner a
+    /// mount that ran out its deadline ended as `.timedOut`, which passed for the
+    /// copy's timeout in `testACopyPastItsDeadlineFailsStagingAndCleansUp`, and
+    /// the test failed on a holder that staging had never reached.
+    private func stage(_ fixture: Fixture, intoHolder: Bool = true, reserve: Int64 = 0,
+                       faking tool: String? = nil, verb: String? = nil,
+                       as outcome: SelfUpdater.Tools.Outcome = .success) throws -> Result<URL, Error> {
+        let mount = MountRecord()
+        let tools = SelfUpdater.Tools { name, arguments, deadline, isCancelled in
             if name == tool, verb == nil || arguments.first == verb { return outcome }
-            return SelfUpdater.runTool(name, arguments, deadline: deadline, isCancelled: isCancelled)
+            let ended = SelfUpdater.runTool(name, arguments, deadline: deadline, isCancelled: isCancelled)
+            if name == "/usr/bin/hdiutil", arguments.first == "attach" { mount.note(ended) }
+            return ended
         }
+        let staging = Result {
+            try SelfUpdater.stage(diskImage: fixture.dmg, replacing: fixture.installed, expected: expected(),
+                                  tools: tools, into: intoHolder ? fixture.holder : nil, reserve: reserve)
+        }
+        if let ended = mount.outcome, ended != .success {
+            // A mount stopped at its deadline may still have come up, and
+            // tearDown cannot remove a folder with a volume mounted in it.
+            _ = SelfUpdater.runTool("/usr/bin/hdiutil", ["detach", fixture.mountPoint.path, "-force", "-quiet"],
+                                    deadline: 30, isCancelled: { false })
+            throw XCTSkip("hdiutil could not mount the image here (\(ended))")
+        }
+        return staging
     }
 
     private func assertNothingIsLeft(_ fixture: Fixture, file: StaticString = #filePath, line: UInt = #line) {
@@ -348,10 +368,8 @@ final class SelfUpdaterTests: XCTestCase {
     /// Cancel and Skip used to wait for the copy to finish.
     func testStagingCancelledDuringTheCopyStopsAndCleansUp() throws {
         let fixture = try makeFixture()
-        XCTAssertThrowsError(try SelfUpdater.stage(diskImage: fixture.dmg, replacing: fixture.installed,
-                                                   expected: expected(),
-                                                   tools: tools(where: "/usr/bin/ditto", endsAs: .cancelled),
-                                                   into: fixture.holder)) {
+        let staging = try stage(fixture, faking: "/usr/bin/ditto", as: .cancelled)
+        XCTAssertThrowsError(try staging.get()) {
             XCTAssertTrue($0 is CancellationError, "\($0)")
         }
         assertNothingIsLeft(fixture)
@@ -359,10 +377,8 @@ final class SelfUpdaterTests: XCTestCase {
 
     func testACopyPastItsDeadlineFailsStagingAndCleansUp() throws {
         let fixture = try makeFixture()
-        XCTAssertThrowsError(try SelfUpdater.stage(diskImage: fixture.dmg, replacing: fixture.installed,
-                                                   expected: expected(),
-                                                   tools: tools(where: "/usr/bin/ditto", endsAs: .timedOut),
-                                                   into: fixture.holder)) {
+        let staging = try stage(fixture, faking: "/usr/bin/ditto", as: .timedOut)
+        XCTAssertThrowsError(try staging.get()) {
             XCTAssertEqual($0 as? SelfUpdater.Failure, .timedOut)
         }
         assertNothingIsLeft(fixture)
@@ -370,10 +386,8 @@ final class SelfUpdaterTests: XCTestCase {
 
     func testAnImageThatDoesNotMountInTimeFailsStaging() throws {
         let fixture = try makeFixture()
-        XCTAssertThrowsError(try SelfUpdater.stage(diskImage: fixture.dmg, replacing: fixture.installed,
-                                                   expected: expected(),
-                                                   tools: tools(where: "/usr/bin/hdiutil", verb: "attach", endsAs: .timedOut),
-                                                   into: fixture.holder)) {
+        let staging = try stage(fixture, faking: "/usr/bin/hdiutil", verb: "attach", as: .timedOut)
+        XCTAssertThrowsError(try staging.get()) {
             XCTAssertEqual($0 as? SelfUpdater.Failure, .timedOut)
         }
         XCTAssertTrue(SelfUpdater.isSigned(fixture.installed, requirement: Self.requirement))
@@ -393,9 +407,8 @@ final class SelfUpdaterTests: XCTestCase {
     /// The copy must not take the space a recording is about to need.
     func testRefusesToStageWithoutRoomToSpare() throws {
         let fixture = try makeFixture()
-        XCTAssertThrowsError(try SelfUpdater.stage(diskImage: fixture.dmg, replacing: fixture.installed,
-                                                   expected: expected(), into: fixture.holder,
-                                                   reserve: .max / 4)) {
+        let staging = try stage(fixture, reserve: .max / 4)
+        XCTAssertThrowsError(try staging.get()) {
             XCTAssertEqual($0 as? SelfUpdater.Failure, .noSpace)
         }
         assertNothingIsLeft(fixture)
@@ -403,8 +416,7 @@ final class SelfUpdaterTests: XCTestCase {
 
     func testStagesIntoTheFolderTheCallerNames() throws {
         let fixture = try makeFixture()
-        let staged = try SelfUpdater.stage(diskImage: fixture.dmg, replacing: fixture.installed,
-                                           expected: expected(), into: fixture.holder)
+        let staged = try stage(fixture).get()
         XCTAssertEqual(staged.standardizedFileURL, fixture.holder.appendingPathComponent("Installed.app").standardizedFileURL)
         XCTAssertTrue(SelfUpdater.isSigned(staged, requirement: Self.requirement))
         XCTAssertGreaterThan(SelfUpdater.allocatedSize(of: staged), 0)
@@ -493,6 +505,21 @@ final class SelfUpdaterTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
         if case .success = result { XCTFail("a cancelled download staged something") }
         XCTAssertEqual(try leftoverScratchFolders(), before)
+    }
+}
+
+/// How the real `hdiutil attach` ended, noted by the tools that staging runs,
+/// which may be on another thread.
+nonisolated private final class MountRecord: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ended: SelfUpdater.Tools.Outcome?
+    var outcome: SelfUpdater.Tools.Outcome? {
+        lock.lock(); defer { lock.unlock() }
+        return ended
+    }
+    func note(_ outcome: SelfUpdater.Tools.Outcome) {
+        lock.lock(); defer { lock.unlock() }
+        ended = outcome
     }
 }
 

@@ -31,6 +31,7 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 **Developer**
 - `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `WindowPaneToggles` holds the two toolbar toggles for both modes. `LabeledToggleSwitch`, the switch between two labels, is gone: nothing uses it. `DropZoneView` is the empty window's drop zone, `EmptyFileListView` (was `EmptyStateView`) is the empty file list, and `FileFormatLine` with `FileInfoText` draws the format line, for both modes. `SignalChainFixedCell` draws a stage that always runs, `SignalChainSummaryCell` a stage that reports settings kept elsewhere, and `WaxOffOutputSummary` writes the Output card's lines, which `WaxOffOutputSummaryTests` covers.
+- **The self-updater's disk image tests skip when hdiutil cannot mount the image**, as they already did when it could not build one. On macOS 27, hdiutil sometimes stalls while it mounts an image (once for ten minutes on a local run). On GitHub's macOS 27 runner, a mount that stalled reached its two-minute deadline, and `testACopyPastItsDeadlineFailsStagingAndCleansUp` failed, because the mount's timeout looked like the copy's timeout that the test expects.
 
 ## [2.18.0] — 2026-12-03
 
