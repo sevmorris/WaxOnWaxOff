@@ -18,18 +18,25 @@ struct WaxOffSettingsView: View {
                 // fade as a whole, which dimmed the heading to near invisible
                 // (it is already tertiary) and dimmed the caption with it —
                 // and the caption is the line that says why the control is off.
-                // System pickers grey themselves under `.disabled`, and
-                // `LabeledToggleSwitch` now does the same.
+                // Every control is a system picker, which greys itself under
+                // `.disabled`.
+                //
+                // Every either/or setting is a segmented control, two options
+                // or three, aligned to the panel's leading edge with the
+                // headings and captions. (A segmented control keeps its own
+                // width on macOS; a wider frame only centres it.) Two-way
+                // settings used to be an on/off switch between two labels,
+                // which did not say which side was "on" — only bold text
+                // marked the choice.
                 row("Sample Rate") {
                     VStack(alignment: .leading, spacing: 4) {
-                        LabeledToggleSwitch(
-                            selection: $viewModel.settings.sampleRate,
-                            leftLabel: "44.1 kHz",
-                            leftValue: 44100,
-                            rightLabel: "48 kHz",
-                            rightValue: 48000
-                        )
-                        .frame(maxWidth: .infinity)
+                        Picker("Sample Rate", selection: $viewModel.settings.sampleRate) {
+                            Text("44.1 kHz").tag(44100)
+                            Text("48 kHz").tag(48000)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .disabled(viewModel.settings.outputMode == .mp3)
                         if viewModel.settings.outputMode != .wav {
                             Text("MP3 always outputs at 44.1 kHz")
@@ -42,12 +49,14 @@ struct WaxOffSettingsView: View {
 
                 row("Output") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Picker("", selection: $viewModel.settings.outputMode) {
+                        Picker("Output", selection: $viewModel.settings.outputMode) {
                             Text("WAV").tag(OutputMode.wav)
                             Text("MP3").tag(OutputMode.mp3)
                             Text("Both").tag(OutputMode.both)
                         }
                         .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         // Describes this picker. It used to carry the mono
                         // upmix explanation, which belongs to Channels two rows
                         // down — and Channels already states it correctly, so
@@ -60,14 +69,13 @@ struct WaxOffSettingsView: View {
 
                 row("Channels") {
                     VStack(alignment: .leading, spacing: 4) {
-                        LabeledToggleSwitch(
-                            selection: $viewModel.settings.monoDelivery,
-                            leftLabel: "Mono",
-                            leftValue: true,
-                            rightLabel: "Stereo",
-                            rightValue: false
-                        )
-                        .frame(maxWidth: .infinity)
+                        Picker("Channels", selection: $viewModel.settings.monoDelivery) {
+                            Text("Mono").tag(true)
+                            Text("Stereo").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .disabled(!viewModel.allLoadedSourcesMono)
                         Text(channelsCaption)
                             .font(AppFont.help)
@@ -80,12 +88,14 @@ struct WaxOffSettingsView: View {
                 // "NNN kbps" segments are wider than the panel, and the last
                 // one ran past its edge.
                 row("MP3 Bitrate (kbps)") {
-                    Picker("", selection: $viewModel.settings.mp3Bitrate) {
+                    Picker("MP3 Bitrate", selection: $viewModel.settings.mp3Bitrate) {
                         Text("128").tag(128).accessibilityLabel("128 kbps")
                         Text("160").tag(160).accessibilityLabel("160 kbps")
                         Text("192").tag(192).accessibilityLabel("192 kbps")
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .disabled(viewModel.settings.outputMode == .wav)
                 }
 

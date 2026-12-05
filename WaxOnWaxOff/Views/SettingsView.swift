@@ -14,30 +14,34 @@ struct SettingsView: View {
                     .padding(.top, 6)
                     .padding(.horizontal, 2)
 
+                // Every either/or setting in the panel is a segmented control,
+                // two options or three. Two-way settings used to be an on/off
+                // switch between two labels, which did not say which side was
+                // "on" — only bold text marked the choice — and gave the panel
+                // two control styles for the same kind of setting. Each picker
+                // sits on the panel's leading edge, with the headings: a
+                // segmented control keeps its own width on macOS, and a wider
+                // frame only centres it.
                 row("Sample Rate") {
-                    LabeledToggleSwitch(
-                        selection: $viewModel.settings.sampleRate,
-                        leftLabel: "44.1 kHz",
-                        leftValue: WaxOnSettings.SampleRate.s44100,
-                        rightLabel: "48 kHz",
-                        rightValue: WaxOnSettings.SampleRate.s48000
-                    )
-                    .frame(maxWidth: .infinity)
+                    Picker("Sample Rate", selection: $viewModel.settings.sampleRate) {
+                        Text("44.1 kHz").tag(WaxOnSettings.SampleRate.s44100)
+                        Text("48 kHz").tag(WaxOnSettings.SampleRate.s48000)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 row("Channels") {
                     VStack(alignment: .leading, spacing: 8) {
-                        // Three modes, so a segmented Picker rather than the
-                        // two-way LabeledToggleSwitch — matching how WaxOff
-                        // renders its three-case Output setting.
-                        Picker("", selection: $viewModel.settings.outputChannels) {
+                        Picker("Channels", selection: $viewModel.settings.outputChannels) {
                             Text("Mono").tag(WaxOnSettings.OutputChannels.mono)
                             Text("Stereo").tag(WaxOnSettings.OutputChannels.stereo)
                             Text("Split L/R").tag(WaxOnSettings.OutputChannels.splitLR)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         // The manual makes this case in Tips & Workflow, which
                         // is three screens from the control that needs it.
                         Text(channelsCaption)
@@ -96,14 +100,12 @@ struct SettingsView: View {
                         .font(AppFont.sectionLabel)
                         .foregroundStyle(Color.brandAccent.opacity(0.8))
                         .kerning(0.4)
-                    LabeledToggleSwitch(
-                        selection: $viewModel.trashOriginals,
-                        leftLabel: "Keep",
-                        leftValue: false,
-                        rightLabel: "Trash",
-                        rightValue: true
-                    )
-                    .frame(maxWidth: .infinity)
+                    // A checkbox rather than a Keep/Trash choice: moving the
+                    // sources away is the one destructive setting here, so it
+                    // reads as something to opt into, with its effect named.
+                    Toggle("Move originals to Trash when done", isOn: $viewModel.trashOriginals)
+                        .toggleStyle(.checkbox)
+                        .font(AppFont.value)
                     Text(originalsCaption)
                         .font(AppFont.help)
                         .foregroundStyle(.secondary)
@@ -139,21 +141,20 @@ struct SettingsView: View {
     private var channelRow: some View {
         let channelEnabled = viewModel.settings.outputChannels == .mono
         return VStack(alignment: .leading, spacing: 5) {
-            // The heading keeps its tertiary colour when the switch is off: a
+            // The heading keeps its tertiary colour when the control is off: a
             // further 0.4 on top of tertiary left it close to invisible. The
-            // switch dims itself under `.disabled`.
+            // picker greys itself under `.disabled`.
             Text("SOURCE CHANNEL")
                 .font(AppFont.sectionLabel)
                 .foregroundStyle(.tertiary)
                 .kerning(0.4)
-            LabeledToggleSwitch(
-                selection: $viewModel.settings.channel,
-                leftLabel: "Left",
-                leftValue: WaxOnSettings.MonoChannel.left,
-                rightLabel: "Right",
-                rightValue: WaxOnSettings.MonoChannel.right
-            )
-            .frame(maxWidth: .infinity)
+            Picker("Source Channel", selection: $viewModel.settings.channel) {
+                Text("Left").tag(WaxOnSettings.MonoChannel.left)
+                Text("Right").tag(WaxOnSettings.MonoChannel.right)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 2)
