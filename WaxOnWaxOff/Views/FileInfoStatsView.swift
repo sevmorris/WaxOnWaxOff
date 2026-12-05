@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// The measurements of the file shown — RMS, peak, crest, loudness, the loudest
+/// stretch and the noise floor — as a row of boxes under the waveform.
+///
+/// The facts about the file itself (format, sample rate, channels, bit depth,
+/// duration, bit rate) used to be a second row of boxes above these, with a
+/// divider between. They are one line under the file's name now
+/// (`FileFormatLine`): they need no box each to be read, and the waveform gets
+/// the height the row took.
 struct FileInfoStatsView: View {
     let file: FileItem
     /// When false (WaxOff), the FLOOR stat is still shown but never warning/critical-
@@ -10,43 +18,8 @@ struct FileInfoStatsView: View {
     private var showingOutput: Bool { output?.stats != nil || output?.fileInfo != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let info = output?.fileInfo ?? file.fileInfo {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if showingOutput {
-                        Text("OUTPUT")
-                            .font(AppFont.sectionLabel)
-                            .foregroundStyle(Color.brandAccent)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.brandAccent.opacity(0.15))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                    }
-                    infoRow(info)
-                }
-            }
-            Divider().padding(.vertical, 8)
-            statsRow(output?.stats ?? file.stats)
-        }
-        .padding(.top, 6)
-    }
-
-    @ViewBuilder
-    private func infoRow(_ info: FileInfo) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 8) {
-                statBlock("FORMAT", info.format)
-                statBlock("SR", formatSR(info.sampleRate))
-                statBlock("CH", info.channelCount == 2 ? "Stereo" : info.channelCount == 1 ? "Mono" : "\(info.channelCount)ch")
-                if let bd = info.bitDepth {
-                    statBlock("BIT", "\(bd)-bit")
-                }
-                statBlock("DUR", formatDuration(info.duration))
-                if let br = info.bitRate {
-                    statBlock("BR", formatBR(br))
-                }
-            }
-        }
+        statsRow(output?.stats ?? file.stats)
+            .padding(.top, 6)
     }
 
     private func statsRow(_ stats: AudioStats?) -> some View {
@@ -121,8 +94,82 @@ struct FileInfoStatsView: View {
         .fixedSize()
         .help(help)
     }
+}
 
-    private func formatSR(_ hz: Double) -> String {
+/// One line of facts about the file shown, under its name above the waveform:
+/// `WAV · 48 kHz · Mono · 24-bit · 0:57 · 1.2 Mbps`. Each value names its own
+/// unit, so the line needs none of the FORMAT / SR / CH labels the boxes had.
+///
+/// After processing it describes the output, as the stats below do, and an
+/// OUTPUT badge leads the line.
+struct FileFormatLine: View {
+    let file: FileItem
+
+    private var output: OutputFile? { file.selectedOutput }
+    private var showingOutput: Bool { output?.stats != nil || output?.fileInfo != nil }
+
+    var body: some View {
+        if let info = output?.fileInfo ?? file.fileInfo {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if showingOutput {
+                    Text("OUTPUT")
+                        .font(AppFont.sectionLabel)
+                        .foregroundStyle(Color.brandAccent)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.brandAccent.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
+                Text(FileInfoText.parts(info).joined(separator: " · "))
+                    .font(AppFont.value)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    // Commas rather than middle dots for VoiceOver, and the
+                    // duration named, since "0:57" alone does not say what it is.
+                    .accessibilityLabel(FileInfoText.spokenParts(info).joined(separator: ", "))
+            }
+        }
+    }
+}
+
+/// The wording of a file's facts, shared by the line above the waveform and
+/// anything else that names them.
+enum FileInfoText {
+    static func parts(_ info: FileInfo) -> [String] {
+        var parts = [info.format, sampleRate(info.sampleRate), channels(info.channelCount)]
+        if let bitDepth = info.bitDepth {
+            parts.append("\(bitDepth)-bit")
+        }
+        parts.append(ClockTime.string(info.duration))
+        if let bitRate = info.bitRate {
+            parts.append(Self.bitRate(bitRate))
+        }
+        return parts
+    }
+
+    static func spokenParts(_ info: FileInfo) -> [String] {
+        var parts = [info.format, sampleRate(info.sampleRate), channels(info.channelCount)]
+        if let bitDepth = info.bitDepth {
+            parts.append("\(bitDepth)-bit")
+        }
+        parts.append("duration " + ClockTime.string(info.duration))
+        if let bitRate = info.bitRate {
+            parts.append(Self.bitRate(bitRate))
+        }
+        return parts
+    }
+
+    static func channels(_ count: Int) -> String {
+        switch count {
+        case 1: return "Mono"
+        case 2: return "Stereo"
+        default: return "\(count) ch"
+        }
+    }
+
+    static func sampleRate(_ hz: Double) -> String {
         if hz >= 1000 {
             let khz = hz / 1000
             return khz.truncatingRemainder(dividingBy: 1) == 0
@@ -132,11 +179,7 @@ struct FileInfoStatsView: View {
         return String(format: "%.0f Hz", hz)
     }
 
-    private func formatDuration(_ seconds: TimeInterval) -> String {
-        ClockTime.string(seconds)
-    }
-
-    private func formatBR(_ bps: Double) -> String {
+    static func bitRate(_ bps: Double) -> String {
         bps >= 1_000_000
             ? String(format: "%.1f Mbps", bps / 1_000_000)
             : String(format: "%.0f kbps", bps / 1000)
