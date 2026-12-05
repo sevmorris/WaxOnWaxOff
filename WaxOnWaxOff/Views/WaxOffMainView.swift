@@ -6,6 +6,7 @@ struct WaxOffMainView: View {
     @State private var fileListWidth: CGFloat = 250
     @State private var showConsole = false
     @State private var showSettings = true
+    @State private var isDropTargeted = false
     @State private var metadataTarget: MetadataTarget?
 
     /// What the metadata sheet is editing, snapshotted when the button is
@@ -88,6 +89,10 @@ struct WaxOffMainView: View {
         .dropDestination(for: URL.self) { urls, _ in
             viewModel.addFiles(urls)
             return !urls.isEmpty
+        } isTargeted: { targeted in
+            // Read by the empty pane's drop zone, which lights up while files
+            // are over any part of the window.
+            isDropTargeted = targeted
         }
         // Same entry point as the drop above, published so the File menu can
         // reach it — the view models live here, not up in the Scene.
@@ -271,23 +276,13 @@ struct WaxOffMainView: View {
         // list would hide it at exactly the moment it is needed.
         VStack(spacing: 0) {
             if viewModel.files.isEmpty {
-                EmptyStateView(mode: .waxOff)
+                EmptyFileListView()
             } else {
                 DeliveryFileListView(viewModel: viewModel)
             }
 
             FileListActionBar(
-                // The empty guard is not cosmetic: `addFiles` clears
-                // `alertMessage` when it has nothing to report, so handing it a
-                // cancelled panel's empty array would clear a message the user
-                // has not read yet.
-                add: {
-                    let urls = AudioFilePicker.chooseFiles(
-                        validExtensions: viewModel.fileQueue.validExtensions
-                    )
-                    guard !urls.isEmpty else { return }
-                    viewModel.addFiles(urls)
-                },
+                add: chooseAndAddFiles,
                 removeSelected: { viewModel.removeSelected() },
                 // Editing the list is refused while renders are in flight. The
                 // batch works from a snapshot taken at Process, so removing rows
@@ -320,14 +315,23 @@ struct WaxOffMainView: View {
                 ConsoleView(log: viewModel.log)
                     .padding([.top, .leading, .trailing])
                     .padding(.bottom, 72)
+            } else if viewModel.files.isEmpty {
+                DropZoneView(
+                    mode: .waxOff,
+                    isTargeted: isDropTargeted,
+                    addFiles: chooseAndAddFiles
+                )
             } else if let file = selectedFile {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(file.url.lastPathComponent)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        // The full path, as WaxOn's identical header does.
-                        .help(file.url.path)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.url.lastPathComponent)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            // The full path, as WaxOn's identical header does.
+                            .help(file.url.path)
+                        FileFormatLine(file: file)
+                    }
 
                     if file.outputs.count > 1 {
                         OutputSwitcher(outputs: file.outputs, selectedIndex: file.selectedOutputIndex) {
@@ -358,6 +362,20 @@ struct WaxOffMainView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// The Open panel, for the list bar's + and the empty pane's Add Files…
+    /// button alike.
+    ///
+    /// The empty guard is not cosmetic: `addFiles` clears `alertMessage` when it
+    /// has nothing to report, so handing it a cancelled panel's empty array
+    /// would clear a message the user has not read yet.
+    private func chooseAndAddFiles() {
+        let urls = AudioFilePicker.chooseFiles(
+            validExtensions: viewModel.fileQueue.validExtensions
+        )
+        guard !urls.isEmpty else { return }
+        viewModel.addFiles(urls)
     }
 
     private var alertBinding: Binding<Bool> {

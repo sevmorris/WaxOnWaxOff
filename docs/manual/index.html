@@ -540,7 +540,8 @@
     <h3>Waveform Panel</h3>
     <p>The right panel shows different content in different conditions:</p>
     <ul>
-      <li><strong>File selected</strong> — the panel shows the waveform with a stats strip below it. A spinner shows until the analysis of the file is complete. If the analysis fails, the panel shows <strong>No waveform</strong></li>
+      <li><strong>No files in the list</strong> — the panel is the drop zone. Drop audio files or a folder on it, or click <strong>Add Files…</strong>. While you drag files over the window, the border of the drop zone shows orange. A drop on any part of the window adds the files.</li>
+      <li><strong>File selected</strong> — the panel shows the name of the file with a format line below it, then the waveform, then a stats strip. The format line gives the container format, the sample rate, the channels, the bit depth, the duration, and the bit rate. Refer to <a href="#file-stats">File Stats</a>. A spinner shows until the analysis of the file is complete. If the analysis fails, the panel shows <strong>No waveform</strong></li>
       <li><strong>Nothing selected</strong> — the panel shows a prompt to select a file</li>
     </ul>
     <p>When a job writes more than one file — WaxOn's <strong>Split L/R</strong>, or WaxOff's <strong>Both</strong> format — small tags appear above the waveform (<strong>L</strong> / <strong>R</strong>, or <strong>WAV</strong> / <strong>MP3</strong>). Click one to show that output's waveform and stats. The app measures each output the first time you look at it, so the second tag fills in a moment after you select it.</p>
@@ -552,7 +553,7 @@
     <p>The Console toggle in the toolbar changes between the waveform view and the <strong>Console</strong>. The Console is a scrollable log. It shows what the app does during processing. The Verbose checkbox shows more detail, such as the filter parameters and the loudness measurements for each file. The app keeps the Verbose setting after you restart it.</p>
 
     <h3>Settings Sidebar</h3>
-    <p>A collapsible panel on the right edge of the window holds the output format settings for the current mode. These are the sample rate, the channels, and the output directory. In WaxOn it also holds Original Files, which sets what happens to the source files after a batch. To open or close the panel, click the sliders icon at the far right of the toolbar.</p>
+    <p>A collapsible panel on the right edge of the window holds the output format settings for the current mode. These are the sample rate, the channels, and the output directory. In WaxOn it also holds Original Files, which sets what happens to the source files after a batch. To open or close the panel, click the Settings sidebar toggle at the far right of the toolbar.</p>
 
     <h3>Processor Strip</h3>
     <p>The bar across the bottom of the window holds all the processing controls for the current mode. It shows the stages from left to right in the order that they process the audio, with an arrow from each stage to the next. In WaxOn the stages are high-pass, phase rotation, Dynamic Leveling, and loudness normalization. In WaxOff the stages are target loudness and then the true-peak limiter. A knob is in the same box as the toggle of its stage. A toggle shows orange when it is on, and the box of a stage that is on has an orange border. To adjust a knob, drag it vertically, use the scroll wheel, or press the arrow keys when the knob has focus. A knob moves in discrete steps. Most controls show a short helper line below them. Every control has a tooltip. The app keeps all the values between sessions, and a preset records them.</p>
@@ -568,7 +569,7 @@
     <ol>
       <li>Click <strong>WaxOn</strong> in the toolbar. As an alternative, select WaxOn in the mode picker.</li>
       <li>Select a preset from the Preset menu in the toolbar. As an alternative, set the controls in the processor strip and the Settings sidebar.</li>
-      <li>Drag your audio files onto the window. As an alternative, click <strong>+</strong> in the bar below the file list and select the files.</li>
+      <li>Drag your audio files onto the window. As an alternative, click <strong>Add Files…</strong> in the empty window, or <strong>+</strong> in the bar below the file list, and select the files.</li>
       <li>Click <strong>Process</strong>.</li>
     </ol>
   </section>
@@ -765,7 +766,7 @@
     <ol>
       <li>Click <strong>WaxOff</strong> in the toolbar.</li>
       <li>Select a preset from the Preset menu in the toolbar. As an alternative, set the true peak and the target loudness in the processor strip.</li>
-      <li>Drag your finished mix file onto the window. As an alternative, click <strong>+</strong> in the bar below the file list and select the file.</li>
+      <li>Drag your finished mix file onto the window. As an alternative, click <strong>Add Files…</strong> in the empty window, or <strong>+</strong> in the bar below the file list, and select the file.</li>
       <li>Click <strong>Process</strong>.</li>
     </ol>
   </section>
@@ -1049,26 +1050,20 @@ HH:MM:SS Title</code></pre>
   <!-- File Stats -->
   <section id="file-stats">
     <h2>File Stats</h2>
-    <p>When you select a file in either mode, a stats strip shows below the waveform. The app computes the stats and the waveform in the same pass while the files load. Thus the strip and the waveform fill in after a file joins the list, not when you select it. The analysis reads each file from start to end, because integrated loudness needs all the audio data. Thus a longer file takes more time. The app analyzes a large batch a few files at a time. After the app processes a file, the strip shows the info and the measurements of the output file. An <strong>OUTPUT</strong> badge marks this.</p>
-    <p>The strip has two rows with a divider between them. The file info is on top. The audio analysis is below.</p>
+    <p>When you select a file in either mode, a format line shows below the name of the file, and a stats strip shows below the waveform. The app computes the stats and the waveform in the same pass while the files load. Thus the strip and the waveform fill in after a file joins the list, not when you select it. The analysis reads each file from start to end, because integrated loudness needs all the audio data. Thus a longer file takes more time. The app analyzes a large batch a few files at a time. After the app processes a file, the format line and the strip show the output file. An <strong>OUTPUT</strong> badge at the start of the format line marks this.</p>
 
-    <h4>File Info Row</h4>
-    <div class="stats-grid">
-      <div class="label">FORMAT</div>
-      <div class="desc">The container format, such as WAV, MP3, or FLAC.</div>
-      <div class="label">SR</div>
-      <div class="desc">The sample rate, such as 44.1 kHz or 48 kHz.</div>
-      <div class="label">CH</div>
-      <div class="desc">The channel layout: Stereo or Mono.</div>
-      <div class="label">BIT</div>
-      <div class="desc">The bit depth: 16-bit, 24-bit, or 32-bit. The app does not show this for a lossy format.</div>
-      <div class="label">DUR</div>
-      <div class="desc">The duration in M:SS or H:MM:SS.</div>
-      <div class="label">BR</div>
-      <div class="desc">The bit rate in Mbps or kbps. The app calculates it from the file size and the duration.</div>
-    </div>
+    <h4>Format Line</h4>
+    <p>The format line gives the items that follow, in this sequence, with a dot between them. An example is <code>WAV · 48 kHz · Mono · 24-bit · 0:30 · 1.2 Mbps</code>.</p>
+    <ol>
+      <li>The container format, such as WAV, MP3, or FLAC.</li>
+      <li>The sample rate, such as 44.1 kHz or 48 kHz.</li>
+      <li>The channel layout: Mono, Stereo, or the number of channels.</li>
+      <li>The bit depth: 16-bit, 24-bit, or 32-bit. The app does not show this for a lossy format.</li>
+      <li>The duration in M:SS or H:MM:SS.</li>
+      <li>The bit rate in Mbps or kbps. The app calculates it from the file size and the duration.</li>
+    </ol>
 
-    <h4>Audio Stats Row</h4>
+    <h4>Stats Strip</h4>
     <div class="stats-grid">
       <div class="label">RMS</div>
       <div class="desc">The Root Mean Square level in dBFS. This is the average loudness of the full file.</div>

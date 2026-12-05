@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var fileListWidth: CGFloat = 250
     @State private var showConsole = false
     @State private var showSettings = true
+    @State private var isDropTargeted = false
 
     private var selectedFile: FileItem? {
         guard viewModel.selectedFileIDs.count == 1,
@@ -46,6 +47,10 @@ struct ContentView: View {
         .dropDestination(for: URL.self) { urls, _ in
             viewModel.addFiles(urls)
             return !urls.isEmpty
+        } isTargeted: { targeted in
+            // Read by the empty pane's drop zone, which lights up while files
+            // are over any part of the window.
+            isDropTargeted = targeted
         }
         // Same entry point as the drop above, published so the File menu can
         // reach it — the view models live here, not up in the Scene.
@@ -127,17 +132,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             fileListContent
             FileListActionBar(
-                // The empty guard is not cosmetic: `addFiles` clears
-                // `alertMessage` when it has nothing to report, so handing it a
-                // cancelled panel's empty array would clear a message the user
-                // has not read yet.
-                add: {
-                    let urls = AudioFilePicker.chooseFiles(
-                        validExtensions: viewModel.fileQueue.validExtensions
-                    )
-                    guard !urls.isEmpty else { return }
-                    viewModel.addFiles(urls)
-                },
+                add: chooseAndAddFiles,
                 removeSelected: { viewModel.removeSelected() },
                 canRemove: !viewModel.selectedFileIDs.isEmpty && viewModel.canEditFileList,
                 clearAll: { viewModel.clearAll() },
@@ -156,7 +151,7 @@ struct ContentView: View {
     @ViewBuilder
     private var fileListContent: some View {
         if viewModel.files.isEmpty {
-            EmptyStateView(mode: appState.mode ?? .waxOn)
+            EmptyFileListView()
         } else {
             VStack(spacing: 0) {
                 // Show a non-blocking recommendation when phase rotation is on and
@@ -195,13 +190,22 @@ struct ContentView: View {
                 ConsoleView(log: viewModel.log)
                     .padding([.top, .leading, .trailing])
                     .padding(.bottom, 72)
+            } else if viewModel.files.isEmpty {
+                DropZoneView(
+                    mode: .waxOn,
+                    isTargeted: isDropTargeted,
+                    addFiles: chooseAndAddFiles
+                )
             } else if let file = selectedFile {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(file.url.lastPathComponent)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(file.url.path)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.url.lastPathComponent)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(file.url.path)
+                        FileFormatLine(file: file)
+                    }
 
                     if file.outputs.count > 1 {
                         OutputSwitcher(outputs: file.outputs, selectedIndex: file.selectedOutputIndex) {
@@ -232,6 +236,20 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// The Open panel, for the list bar's + and the empty pane's Add Files…
+    /// button alike.
+    ///
+    /// The empty guard is not cosmetic: `addFiles` clears `alertMessage` when it
+    /// has nothing to report, so handing it a cancelled panel's empty array
+    /// would clear a message the user has not read yet.
+    private func chooseAndAddFiles() {
+        let urls = AudioFilePicker.chooseFiles(
+            validExtensions: viewModel.fileQueue.validExtensions
+        )
+        guard !urls.isEmpty else { return }
+        viewModel.addFiles(urls)
     }
 
     private var alertBinding: Binding<Bool> {
