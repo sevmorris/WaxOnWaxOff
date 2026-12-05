@@ -15,6 +15,8 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 - **Original Files is a checkbox:** "Move originals to Trash when done", off by default as Keep was.
 - **Process is an orange button** while it can start a batch.
 - **The Console and Settings toggles sit together at the right of the toolbar.** The Console button used to float over the top-right corner of the waveform, and the Settings button had the same sliders icon as the Preset menu beside it. Each toggle's icon turns orange while its pane shows, and the Settings toggle has the standard sidebar icon.
+- **An empty window says where to drop files.** While the file list is empty, the middle of the window is a drop zone that names what the mode takes in, with an **Add Files…** button. Its border turns orange while files are dragged over the window, and a drop anywhere in the window still adds them. The file list's own empty text is now two short lines.
+- **A file's format is one line under its name**, such as `WAV · 48 kHz · Mono · 24-bit · 0:30 · 1.2 Mbps`. FORMAT, SR, CH, BIT, DUR and BR were a row of six boxes above the stats, and the waveform gets the height they took. After processing, an OUTPUT badge starts the line.
 
 **Fixed**
 - **The MP3 Bitrate control fits the settings panel.** "192 kbps" ran past the panel's edge. The choices now read 128, 160 and 192, with the unit in the heading.
@@ -23,10 +25,10 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 - **VoiceOver names every control in the settings panel.** Its pickers had empty labels.
 
 **Documentation**
-- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does. The manual and the README describe the Original Files checkbox and the toolbar's Console toggle.
+- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does. The manual and the README describe the Original Files checkbox and the toolbar's Console toggle. The manual describes the drop zone, the Add Files… button and the format line, and names the Settings sidebar toggle where it still said "the sliders icon".
 
 **Developer**
-- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `WindowPaneToggles` holds the two toolbar toggles for both modes. `LabeledToggleSwitch`, the switch between two labels, is gone: nothing uses it.
+- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `WindowPaneToggles` holds the two toolbar toggles for both modes. `LabeledToggleSwitch`, the switch between two labels, is gone: nothing uses it. `DropZoneView` is the empty window's drop zone, `EmptyFileListView` (was `EmptyStateView`) is the empty file list, and `FileFormatLine` with `FileInfoText` draws the format line, for both modes.
 
 ## [2.18.0] — 2026-12-03
 
