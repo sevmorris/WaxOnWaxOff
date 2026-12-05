@@ -47,74 +47,12 @@ struct ToggleSwitch: View {
     }
 }
 
-/// Two-value selector: left label, switch, right label. Click any of the three.
-struct LabeledToggleSwitch<Value: Equatable>: View {
-    @Binding var selection: Value
-    let leftLabel: String
-    let leftValue: Value
-    let rightLabel: String
-    let rightValue: Value
-    var labelWidth: CGFloat = 56
-    var switchSize: CGFloat = 16
-
-    /// A system control greys itself out under `.disabled`; this one has to do
-    /// it by hand. Dimming here rather than at each call site means a row can
-    /// disable the switch and leave its heading and caption readable — the
-    /// caption is often the line that says why it is disabled.
-    @Environment(\.isEnabled) private var isEnabled
-
-    private var isRight: Bool { selection == rightValue }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(leftLabel)
-                .font(.system(size: 11, weight: isRight ? .regular : .semibold))
-                .foregroundStyle(isRight ? .secondary : .primary)
-                .frame(width: labelWidth, alignment: .trailing)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
-                        selection = leftValue
-                    }
-                }
-
-            ToggleSwitch(
-                isOn: Binding(
-                    get: { isRight },
-                    set: { selection = $0 ? rightValue : leftValue }
-                ),
-                size: switchSize,
-                tinted: false
-            )
-
-            Text(rightLabel)
-                .font(.system(size: 11, weight: isRight ? .semibold : .regular))
-                .foregroundStyle(isRight ? .primary : .secondary)
-                .frame(width: labelWidth, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
-                        selection = rightValue
-                    }
-                }
-        }
-        .opacity(isEnabled ? 1 : 0.4)
-    }
-}
-
 #Preview {
     @Previewable @State var on = false
-    @Previewable @State var rate = 44100
 
     VStack(spacing: 24) {
         ToggleSwitch(isOn: $on)
-        LabeledToggleSwitch(
-            selection: $rate,
-            leftLabel: "44.1 kHz",
-            leftValue: 44100,
-            rightLabel: "48 kHz",
-            rightValue: 48000
-        )
+        ToggleSwitch(isOn: $on, size: 18)
     }
     .padding(40)
 }

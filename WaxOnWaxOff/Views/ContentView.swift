@@ -92,6 +92,10 @@ struct ContentView: View {
                 } label: {
                     Label("Process", systemImage: "play.fill")
                 }
+                // Prominent: it is the one thing to do next, and it was drawn
+                // like every other button in the bar. Disabled, it greys out
+                // as before.
+                .buttonStyle(.borderedProminent)
                 .disabled(viewModel.files.isEmpty || viewModel.isAnyFileAnalyzing)
                 .help(viewModel.isAnyFileAnalyzing ? "Waiting for analysis to complete…" : "")
             }
@@ -99,22 +103,13 @@ struct ContentView: View {
             // Remove and Clear used to sit here. They manage rows of the list,
             // not the document, so they now live in `FileListActionBar` under
             // the list itself. The top bar keeps what acts on the whole
-            // document: mode, preset, Process/Cancel, the settings toggle.
+            // document: mode, preset, Process/Cancel, the console and settings
+            // toggles.
 
             Divider()
                 .frame(height: 20)
 
-            Button {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    showSettings.toggle()
-                }
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-            }
-            .help(showSettings ? "Hide Settings" : "Show Settings")
-            // The icon is the whole button, so the tooltip text is also the
-            // only name this control has. A .help() is not exposed as a label.
-            .accessibilityLabel(showSettings ? "Hide Settings" : "Show Settings")
+            WindowPaneToggles(showConsole: $showConsole, showSettings: $showSettings)
         }
         .padding()
         .background(.regularMaterial)
@@ -195,8 +190,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var waveformSection: some View {
-        ZStack(alignment: .topTrailing) {
-            Group {
+        Group {
             if showConsole {
                 ConsoleView(log: viewModel.log)
                     .padding([.top, .leading, .trailing])
@@ -237,21 +231,6 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
-
-            Button {
-                showConsole.toggle()
-            } label: {
-                Image(systemName: showConsole ? "waveform" : "terminal")
-                    .font(.callout)
-                    .padding(9)
-                    .background(.regularMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-            .padding(8)
-            .help(showConsole ? "Show Waveform" : "Show Console")
-            .accessibilityLabel(showConsole ? "Show Waveform" : "Show Console")
         }
     }
 
