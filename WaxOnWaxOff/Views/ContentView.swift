@@ -23,24 +23,7 @@ struct ContentView: View {
                 fileListSection
                     .frame(width: fileListWidth)
 
-                Rectangle()
-                    .fill(Color.primary.opacity(0.15))
-                    .frame(width: 4)
-                    .contentShape(Rectangle())
-                    .onHover { hovering in
-                        if hovering {
-                            NSCursor.resizeLeftRight.push()
-                        } else {
-                            NSCursor.pop()
-                        }
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { value in
-                                let newWidth = fileListWidth + value.translation.width
-                                fileListWidth = max(150, min(newWidth, 600))
-                            }
-                    )
+                PaneResizeHandle(width: $fileListWidth)
 
                 waveformSection
                     .frame(minWidth: 300)

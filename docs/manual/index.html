@@ -555,7 +555,7 @@
     <p>A collapsible panel on the right edge of the window holds the output format settings for the current mode. These are the sample rate, the channels, and the output directory. In WaxOn it also holds Original Files, which sets what happens to the source files after a batch. To open or close the panel, click the sliders icon at the far right of the toolbar.</p>
 
     <h3>Processor Strip</h3>
-    <p>The bar across the bottom of the window holds all the processing controls for the current mode. In WaxOn these are high-pass, phase rotation, Dynamic Leveling, and loudness normalization. In WaxOff these are true peak and target loudness. A toggle shows orange when it is on. To adjust a knob, drag it vertically, use the scroll wheel, or press the arrow keys when the knob has focus. A knob moves in discrete steps. Most controls show a short helper line below them. Every control has a tooltip. The app keeps all the values between sessions, and a preset records them.</p>
+    <p>The bar across the bottom of the window holds all the processing controls for the current mode. It shows the stages from left to right in the order that they process the audio, with an arrow from each stage to the next. In WaxOn the stages are high-pass, phase rotation, Dynamic Leveling, and loudness normalization. In WaxOff the stages are target loudness and then the true-peak limiter. A knob is in the same box as the toggle of its stage. A toggle shows orange when it is on, and the box of a stage that is on has an orange border. To adjust a knob, drag it vertically, use the scroll wheel, or press the arrow keys when the knob has focus. A knob moves in discrete steps. Most controls show a short helper line below them. Every control has a tooltip. The app keeps all the values between sessions, and a preset records them.</p>
   </section>
 
   <!-- WaxOn Mode -->
@@ -858,14 +858,14 @@
           <td>This is the CBR bitrate for the MP3 output. 160 kbps is a good default for podcast delivery. The control is not available when Output is WAV only.</td>
         </tr>
         <tr>
-          <td>True Peak</td>
-          <td>−3.0 to −0.5 dBTP · 0.5 dBTP steps · default −1.0</td>
-          <td>This is the maximum true-peak ceiling. Podcast streaming platforms use −1.0 dBTP as the standard. This value prevents inter-sample clipping on compressed streams.</td>
-        </tr>
-        <tr>
           <td>Target LUFS</td>
           <td>−24 to −14 LUFS · 1 LUFS steps · default −18</td>
           <td>This is the integrated loudness target. −18 LUFS is the safe default. Refer to <strong>Target loudness</strong> below.</td>
+        </tr>
+        <tr>
+          <td>True Peak</td>
+          <td>−3.0 to −0.5 dBTP · 0.5 dBTP steps · default −1.0</td>
+          <td>This is the maximum true-peak ceiling. Podcast streaming platforms use −1.0 dBTP as the standard. This value prevents inter-sample clipping on compressed streams.</td>
         </tr>
         <tr>
           <td>Output Dir</td>

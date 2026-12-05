@@ -57,6 +57,12 @@ struct LabeledToggleSwitch<Value: Equatable>: View {
     var labelWidth: CGFloat = 56
     var switchSize: CGFloat = 16
 
+    /// A system control greys itself out under `.disabled`; this one has to do
+    /// it by hand. Dimming here rather than at each call site means a row can
+    /// disable the switch and leave its heading and caption readable — the
+    /// caption is often the line that says why it is disabled.
+    @Environment(\.isEnabled) private var isEnabled
+
     private var isRight: Bool { selection == rightValue }
 
     var body: some View {
@@ -92,6 +98,7 @@ struct LabeledToggleSwitch<Value: Equatable>: View {
                     }
                 }
         }
+        .opacity(isEnabled ? 1 : 0.4)
     }
 }
 
