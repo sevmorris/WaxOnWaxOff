@@ -183,6 +183,13 @@ struct FileListActionBar: View {
                 Button(action: editMetadata) {
                     Label("Metadata", systemImage: "tag")
                 }
+                // Always its icon, like Add and Remove. With its title as well,
+                // WaxOff's bar no longer fit the list's default 250 pt, so
+                // `ViewThatFits` dropped every title — Clear All included —
+                // and the two modes' bars looked different. Clear All keeps
+                // its title wherever it fits: a bare trash icon could be read
+                // as deleting the files from disk.
+                .labelStyle(.iconOnly)
                 .disabled(!canEditMetadata)
                 .help("Edit podcast metadata for the selected file")
                 .accessibilityLabel("Metadata")

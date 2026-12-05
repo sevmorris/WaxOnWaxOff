@@ -139,11 +139,13 @@ struct SettingsView: View {
     private var channelRow: some View {
         let channelEnabled = viewModel.settings.outputChannels == .mono
         return VStack(alignment: .leading, spacing: 5) {
+            // The heading keeps its tertiary colour when the switch is off: a
+            // further 0.4 on top of tertiary left it close to invisible. The
+            // switch dims itself under `.disabled`.
             Text("SOURCE CHANNEL")
                 .font(AppFont.sectionLabel)
                 .foregroundStyle(.tertiary)
                 .kerning(0.4)
-                .opacity(channelEnabled ? 1 : 0.4)
             LabeledToggleSwitch(
                 selection: $viewModel.settings.channel,
                 leftLabel: "Left",
@@ -152,7 +154,6 @@ struct SettingsView: View {
                 rightValue: WaxOnSettings.MonoChannel.right
             )
             .frame(maxWidth: .infinity)
-            .opacity(channelEnabled ? 1 : 0.4)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 2)

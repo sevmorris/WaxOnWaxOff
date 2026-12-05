@@ -14,6 +14,12 @@ struct WaxOffSettingsView: View {
                     .padding(.top, 6)
                     .padding(.horizontal, 2)
 
+                // Each row disables its control, not itself. The rows used to
+                // fade as a whole, which dimmed the heading to near invisible
+                // (it is already tertiary) and dimmed the caption with it —
+                // and the caption is the line that says why the control is off.
+                // System pickers grey themselves under `.disabled`, and
+                // `LabeledToggleSwitch` now does the same.
                 row("Sample Rate") {
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledToggleSwitch(
@@ -24,6 +30,7 @@ struct WaxOffSettingsView: View {
                             rightValue: 48000
                         )
                         .frame(maxWidth: .infinity)
+                        .disabled(viewModel.settings.outputMode == .mp3)
                         if viewModel.settings.outputMode != .wav {
                             Text("MP3 always outputs at 44.1 kHz")
                                 .font(AppFont.help)
@@ -31,8 +38,6 @@ struct WaxOffSettingsView: View {
                         }
                     }
                 }
-                .disabled(viewModel.settings.outputMode == .mp3)
-                .opacity(viewModel.settings.outputMode == .mp3 ? 0.4 : 1)
                 .help(viewModel.settings.outputMode == .mp3 ? "MP3 always outputs at 44.1 kHz" : "")
 
                 row("Output") {
@@ -47,7 +52,7 @@ struct WaxOffSettingsView: View {
                         // upmix explanation, which belongs to Channels two rows
                         // down — and Channels already states it correctly, so
                         // the caption was both misplaced and duplicated.
-                        Text("Both writes a WAV file and an MP3 file.")
+                        Text(outputCaption)
                             .font(AppFont.help)
                             .foregroundStyle(.secondary)
                     }
@@ -63,25 +68,26 @@ struct WaxOffSettingsView: View {
                             rightValue: false
                         )
                         .frame(maxWidth: .infinity)
-                        Text("Deliver a mono source as a single channel instead of dual-mono stereo")
+                        .disabled(!viewModel.allLoadedSourcesMono)
+                        Text(channelsCaption)
                             .font(AppFont.help)
                             .foregroundStyle(.secondary)
                     }
                 }
-                .disabled(!viewModel.allLoadedSourcesMono)
-                .opacity(viewModel.allLoadedSourcesMono ? 1 : 0.4)
                 .help(viewModel.allLoadedSourcesMono ? "" : "Available only when the loaded source is mono")
 
-                row("MP3 Bitrate") {
+                // The unit is in the heading, not in each segment: three
+                // "NNN kbps" segments are wider than the panel, and the last
+                // one ran past its edge.
+                row("MP3 Bitrate (kbps)") {
                     Picker("", selection: $viewModel.settings.mp3Bitrate) {
-                        Text("128 kbps").tag(128)
-                        Text("160 kbps").tag(160)
-                        Text("192 kbps").tag(192)
+                        Text("128").tag(128).accessibilityLabel("128 kbps")
+                        Text("160").tag(160).accessibilityLabel("160 kbps")
+                        Text("192").tag(192).accessibilityLabel("192 kbps")
                     }
                     .pickerStyle(.segmented)
+                    .disabled(viewModel.settings.outputMode == .wav)
                 }
-                .disabled(viewModel.settings.outputMode == .wav)
-                .opacity(viewModel.settings.outputMode == .wav ? 0.4 : 1)
 
                 Divider().padding(.vertical, 6)
 
@@ -129,6 +135,28 @@ struct WaxOffSettingsView: View {
             .padding(12)
         }
         .background(.thinMaterial)
+    }
+
+    /// One sentence for the choice in effect, as WaxOn's Channels caption does.
+    /// A fixed "Both writes…" read as a description of whatever was selected,
+    /// so with MP3 chosen it described the wrong option.
+    private var outputCaption: String {
+        switch viewModel.settings.outputMode {
+        case .wav:
+            return "Writes a 24-bit WAV file. Episode metadata goes into MP3 files only."
+        case .mp3:
+            return "Writes an MP3 file, with the episode metadata."
+        case .both:
+            return "Writes a WAV file and an MP3 file. The episode metadata goes into the MP3."
+        }
+    }
+
+    /// Says what the switch is for even while it is disabled, which is most of
+    /// the time: the condition used to live only in a tooltip.
+    private var channelsCaption: String {
+        viewModel.allLoadedSourcesMono
+            ? "Deliver a mono source as a single channel instead of dual-mono stereo."
+            : "For mono sources only: delivers them as a single channel instead of dual-mono stereo."
     }
 
     @ViewBuilder
