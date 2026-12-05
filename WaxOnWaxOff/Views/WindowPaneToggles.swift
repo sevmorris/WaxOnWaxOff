@@ -10,8 +10,10 @@ import SwiftUI
 /// icon.
 ///
 /// Each icon turns the accent colour while its pane shows, as Xcode's pane
-/// buttons do. The button style's own "on" drawing is not enough on its own:
-/// in this bar it looked the same on and off, at least in an inactive window.
+/// buttons do, on the same grey button whether it is on or off. The system's
+/// button-style toggle could not do that: in an inactive window its "on" state
+/// looked the same as "off", and in the active window it filled the button
+/// with the accent colour, which hid an accent-coloured icon.
 struct WindowPaneToggles: View {
     @Binding var showConsole: Bool
     @Binding var showSettings: Bool
@@ -20,17 +22,15 @@ struct WindowPaneToggles: View {
         HStack(spacing: 4) {
             Toggle(isOn: $showConsole) {
                 Label("Console", systemImage: "terminal")
-                    .foregroundStyle(showConsole ? Color.brandAccent : Color.primary)
             }
             .help(showConsole ? "Hide Console" : "Show Console")
 
             Toggle(isOn: animatedSettings) {
                 Label("Settings", systemImage: "sidebar.trailing")
-                    .foregroundStyle(showSettings ? Color.brandAccent : Color.primary)
             }
             .help(showSettings ? "Hide Settings" : "Show Settings")
         }
-        .toggleStyle(.button)
+        .toggleStyle(PaneToggleStyle())
         // The icon is the whole button. The label's title stays its
         // accessibility name, and the toggle adds whether it is on, so the name
         // no longer has to change with the state as "Show/Hide Settings" did.
@@ -47,5 +47,22 @@ struct WindowPaneToggles: View {
                 }
             }
         )
+    }
+}
+
+/// A bordered button whose icon is the accent colour while the toggle is on.
+private struct PaneToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            configuration.label
+                .foregroundStyle(configuration.isOn ? Color.brandAccent : Color.primary)
+        }
+        .buttonStyle(.bordered)
+        // A Button inside the style would read as a plain button: keep what
+        // VoiceOver said for the system toggle, its name and on or off.
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
 }
