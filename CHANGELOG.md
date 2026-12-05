@@ -4,6 +4,25 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Changed**
+- **The processing controls show the signal flow.** The bar across the bottom of the window draws each stage as a box, from left to right in the order the stages process the audio, with an arrow from each stage to the next. A stage's knob is in the same box as its switch, and the box has an orange border while the stage is on, so the bar shows at a glance which stages the audio goes through. In WaxOff, Target LUFS now comes before True Peak, because loudness normalization runs before the limiter.
+- **The bar's labels, controls and captions line up.** The labels over the knobs sat well above the labels over the switches. Every label now shares one line, and the switches, the knob centres and the arrows share another.
+- **The bar is the same height in WaxOn and WaxOff**, so the middle of the window no longer moves when you switch modes.
+- **A disabled knob turns grey** as well as faint, instead of brown.
+- **The divider beside the file list is a thin line** like the window's other dividers. It still drags to resize the list.
+- **WaxOff's list bar shows Clear All by name**, as WaxOn's does. Its Metadata button shows only its tag icon, so the bar fits.
+
+**Fixed**
+- **The MP3 Bitrate control fits the settings panel.** "192 kbps" ran past the panel's edge. The choices now read 128, 160 and 192, with the unit in the heading.
+- **WaxOff's Output caption describes the selected choice.** It always said "Both writes a WAV file and an MP3 file.", even with WAV or MP3 selected.
+- **A disabled setting keeps its heading and caption readable.** The whole row used to fade, which hid the heading and the caption that says why the setting is off. Now only the control fades, and WaxOff's Channels caption says when that setting applies.
+
+**Documentation**
+- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does.
+
+**Developer**
+- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `LabeledToggleSwitch` dims itself under `.disabled`.
+
 ## [2.18.0] — 2026-12-03
 
 The waveform now shows where a recording is loudest.
