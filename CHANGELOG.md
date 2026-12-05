@@ -4,20 +4,24 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.19.0] — 2026-12-04
+
+The bar across the bottom now draws the signal chain, stage by stage, and the rest of the window is tidied around it.
+
 **Changed**
 - **The processing controls show the signal flow.** The bar across the bottom of the window draws each stage as a box, from left to right in the order the stages process the audio, with an arrow from each stage to the next. A stage's knob is in the same box as its switch, and the box has an orange border while the stage is on, so the bar shows at a glance which stages the audio goes through. In WaxOff, Target LUFS now comes before True Peak, because loudness normalization runs before the limiter.
 - **WaxOff's bar shows its whole chain.** Phase rotation, which WaxOff always applies, is now the first stage, marked ALWAYS ON instead of a switch. An Output card ends the chain and shows the files it writes, such as `WAV 24-bit · 44.1 kHz` and `MP3 160 kbps · 44.1 kHz`. Their controls stay in the settings panel, beside Sample Rate and Channels.
+- **An empty window says where to drop files.** While the file list is empty, the middle of the window is a drop zone that names what the mode takes in, with an **Add Files…** button. Its border turns orange while files are dragged over the window, and a drop anywhere in the window still adds them. The file list's own empty text is now two short lines.
+- **A file's format is one line under its name**, such as `WAV · 48 kHz · Mono · 24-bit · 0:30 · 1.2 Mbps`. FORMAT, SR, CH, BIT, DUR and BR were a row of six boxes above the stats, and the waveform gets the height they took. After processing, an OUTPUT badge starts the line.
+- **The Console and Settings toggles sit together at the right of the toolbar.** The Console button used to float over the top-right corner of the waveform, and the Settings button had the same sliders icon as the Preset menu beside it. Each toggle's icon turns orange while its pane shows, and the Settings toggle has the standard sidebar icon.
+- **Every either/or setting in the settings panel is a segmented control.** Sample Rate, WaxOn's Source Channel and WaxOff's Channels were an on/off switch between two labels, which did not say which side was on. They now work like WAV/MP3/Both and Mono/Stereo/Split L/R, and every one lines up with the panel's headings.
+- **Original Files is a checkbox:** "Move originals to Trash when done", off by default as Keep was.
+- **Process is an orange button** while it can start a batch.
 - **The bar's labels, controls and captions line up.** The labels over the knobs sat well above the labels over the switches. Every label now shares one line, and the switches, the knob centres and the arrows share another.
 - **The bar is the same height in WaxOn and WaxOff**, so the middle of the window no longer moves when you switch modes.
 - **A disabled knob turns grey** as well as faint, instead of brown.
 - **The divider beside the file list is a thin line** like the window's other dividers. It still drags to resize the list.
 - **WaxOff's list bar shows Clear All by name**, as WaxOn's does. Its Metadata button shows only its tag icon, so the bar fits.
-- **Every either/or setting in the settings panel is a segmented control.** Sample Rate, WaxOn's Source Channel and WaxOff's Channels were an on/off switch between two labels, which did not say which side was on. They now work like WAV/MP3/Both and Mono/Stereo/Split L/R, and every one lines up with the panel's headings.
-- **Original Files is a checkbox:** "Move originals to Trash when done", off by default as Keep was.
-- **Process is an orange button** while it can start a batch.
-- **The Console and Settings toggles sit together at the right of the toolbar.** The Console button used to float over the top-right corner of the waveform, and the Settings button had the same sliders icon as the Preset menu beside it. Each toggle's icon turns orange while its pane shows, and the Settings toggle has the standard sidebar icon.
-- **An empty window says where to drop files.** While the file list is empty, the middle of the window is a drop zone that names what the mode takes in, with an **Add Files…** button. Its border turns orange while files are dragged over the window, and a drop anywhere in the window still adds them. The file list's own empty text is now two short lines.
-- **A file's format is one line under its name**, such as `WAV · 48 kHz · Mono · 24-bit · 0:30 · 1.2 Mbps`. FORMAT, SR, CH, BIT, DUR and BR were a row of six boxes above the stats, and the waveform gets the height they took. After processing, an OUTPUT badge starts the line.
 
 **Fixed**
 - **The MP3 Bitrate control fits the settings panel.** "192 kbps" ran past the panel's edge. The choices now read 128, 160 and 192, with the unit in the heading.
