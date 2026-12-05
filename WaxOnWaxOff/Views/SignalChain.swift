@@ -10,8 +10,8 @@ import SwiftUI
 ///
 /// The order is a claim about the audio, so it has to match the filter chains:
 /// WaxOn's is `AudioProcessor`'s (high-pass, phase rotation, leveling,
-/// loudness), and WaxOff's is `DeliveryProcessor`'s (loudness normalization,
-/// then the true-peak limiter).
+/// loudness), and WaxOff's is `DeliveryProcessor`'s (phase rotation, loudness
+/// normalization, the true-peak limiter, then the files it writes).
 enum SignalChain {
     /// Every cell shares one grid, so the labels, the controls and the
     /// captions each sit on one line across the bar, whatever a cell holds.
@@ -30,6 +30,9 @@ enum SignalChain {
     static let cardPadding: CGFloat = 10
     static let cardCornerRadius: CGFloat = 10
     static let arrowWidth: CGFloat = 30
+    /// Wider than a control cell: a summary has one line per output file, and
+    /// "160 kbps · 44.1 kHz" beside its format does not fit in 150.
+    static let summaryCellWidth: CGFloat = 200
 
     static var cellHeight: CGFloat {
         labelHeight + rowGap + controlHeight + rowGap + footerHeight
@@ -145,17 +148,99 @@ struct SignalChainSwitchCell: View {
             ToggleSwitch(isOn: $isOn, size: 18)
                 .frame(height: SignalChain.controlHeight)
 
-            Text(caption)
-                .font(AppFont.value)
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .frame(maxWidth: .infinity)
-                .frame(height: SignalChain.footerHeight, alignment: .top)
+            SignalChainCaption(text: caption)
         }
         .padding(.horizontal, 12)
         .frame(width: SignalChain.cellWidth, height: SignalChain.cellHeight)
         .help(help)
+    }
+}
+
+/// A stage that always runs: its label, a badge where a switch would be, and a
+/// short caption. WaxOff's phase rotation is one: `DeliveryProcessor` applies
+/// it to every file, so a switch would offer a choice that does not exist,
+/// and leaving the stage out drew a chain the audio does not follow.
+struct SignalChainFixedCell: View {
+    /// May hold a line break, for a two-line label.
+    let label: String
+    let caption: String
+    let help: String
+
+    var body: some View {
+        VStack(spacing: SignalChain.rowGap) {
+            SignalChainLabel(text: label)
+
+            Text("ALWAYS ON")
+                .font(AppFont.sectionLabel)
+                .kerning(0.4)
+                .foregroundStyle(Color.brandAccent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.brandAccent.opacity(0.15)))
+                .frame(height: SignalChain.controlHeight)
+
+            SignalChainCaption(text: caption)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: SignalChain.cellWidth, height: SignalChain.cellHeight)
+        .help(help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SignalChain.spokenLabel(label))
+        .accessibilityValue("Always on")
+        .accessibilityHint(caption)
+    }
+}
+
+/// A stage that reports settings kept elsewhere: one line for each item, a
+/// name and its detail, and a caption that says where to change them.
+/// WaxOff's Output card is one. The chain ends by writing the files, and the
+/// card shows which, while their controls stay in the settings panel beside
+/// Sample Rate and Channels, so the output settings stay in one place.
+struct SignalChainSummaryCell: View {
+    struct Row: Equatable {
+        let name: String
+        let detail: String
+    }
+
+    let label: String
+    let rows: [Row]
+    let caption: String
+    let help: String
+
+    var body: some View {
+        VStack(spacing: SignalChain.rowGap) {
+            SignalChainLabel(text: label)
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows, id: \.name) { row in
+                    HStack(spacing: 8) {
+                        Text(row.name)
+                            .font(AppFont.sectionLabel)
+                            .kerning(0.4)
+                            .foregroundStyle(Color.brandAccent)
+                            .frame(width: 32, alignment: .leading)
+                        Text(row.detail)
+                            .font(AppFont.value)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(height: SignalChain.controlHeight)
+
+            SignalChainCaption(text: caption)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: SignalChain.summaryCellWidth, height: SignalChain.cellHeight)
+        .help(help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SignalChain.spokenLabel(label))
+        .accessibilityValue(
+            rows.map { "\($0.name), \($0.detail.replacingOccurrences(of: " · ", with: ", "))" }
+                .joined(separator: "; ")
+        )
+        .accessibilityHint(caption)
     }
 }
 
@@ -210,6 +295,29 @@ struct SignalChainKnobCell: View {
         .padding(.horizontal, 12)
         .frame(width: SignalChain.cellWidth, height: SignalChain.cellHeight)
         .help(help)
+    }
+}
+
+extension SignalChain {
+    /// A cell's ALL-CAPS label as VoiceOver should say it: "PHASE\nROTATION"
+    /// is "Phase Rotation".
+    static func spokenLabel(_ label: String) -> String {
+        label.replacingOccurrences(of: "\n", with: " ").capitalized
+    }
+}
+
+/// The caption under a switch or a summary, up to three lines.
+private struct SignalChainCaption: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(AppFont.value)
+            .foregroundStyle(.tertiary)
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .frame(maxWidth: .infinity)
+            .frame(height: SignalChain.footerHeight, alignment: .top)
     }
 }
 

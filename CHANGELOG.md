@@ -6,6 +6,7 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 **Changed**
 - **The processing controls show the signal flow.** The bar across the bottom of the window draws each stage as a box, from left to right in the order the stages process the audio, with an arrow from each stage to the next. A stage's knob is in the same box as its switch, and the box has an orange border while the stage is on, so the bar shows at a glance which stages the audio goes through. In WaxOff, Target LUFS now comes before True Peak, because loudness normalization runs before the limiter.
+- **WaxOff's bar shows its whole chain.** Phase rotation, which WaxOff always applies, is now the first stage, marked ALWAYS ON instead of a switch. An Output card ends the chain and shows the files it writes, such as `WAV 24-bit · 44.1 kHz` and `MP3 160 kbps · 44.1 kHz`. Their controls stay in the settings panel, beside Sample Rate and Channels.
 - **The bar's labels, controls and captions line up.** The labels over the knobs sat well above the labels over the switches. Every label now shares one line, and the switches, the knob centres and the arrows share another.
 - **The bar is the same height in WaxOn and WaxOff**, so the middle of the window no longer moves when you switch modes.
 - **A disabled knob turns grey** as well as faint, instead of brown.
@@ -25,10 +26,10 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 - **VoiceOver names every control in the settings panel.** Its pickers had empty labels.
 
 **Documentation**
-- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does. The manual and the README describe the Original Files checkbox and the toolbar's Console toggle. The manual describes the drop zone, the Add Files… button and the format line, and names the Settings sidebar toggle where it still said "the sliders icon".
+- The manual describes the bar's stage order, arrows and borders, and lists WaxOff's Target LUFS before True Peak, as the bar does. The manual and the README describe the Original Files checkbox and the toolbar's Console toggle. The manual describes the drop zone, the Add Files… button and the format line, and names the Settings sidebar toggle where it still said "the sliders icon". It also describes WaxOff's phase rotation stage and Output box.
 
 **Developer**
-- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `WindowPaneToggles` holds the two toolbar toggles for both modes. `LabeledToggleSwitch`, the switch between two labels, is gone: nothing uses it. `DropZoneView` is the empty window's drop zone, `EmptyFileListView` (was `EmptyStateView`) is the empty file list, and `FileFormatLine` with `FileInfoText` draws the format line, for both modes.
+- `SignalChain.swift` holds the bar's pieces on one grid — `SignalChainBar`, `SignalChainStage`, `SignalFlowArrow` and the switch and knob cells — and both control bars are built from them. `PaneResizeHandle` replaces the two copies of the file list's drag divider, and `WindowPaneToggles` holds the two toolbar toggles for both modes. `LabeledToggleSwitch`, the switch between two labels, is gone: nothing uses it. `DropZoneView` is the empty window's drop zone, `EmptyFileListView` (was `EmptyStateView`) is the empty file list, and `FileFormatLine` with `FileInfoText` draws the format line, for both modes. `SignalChainFixedCell` draws a stage that always runs, `SignalChainSummaryCell` a stage that reports settings kept elsewhere, and `WaxOffOutputSummary` writes the Output card's lines, which `WaxOffOutputSummaryTests` covers.
 
 ## [2.18.0] — 2026-12-03
 
