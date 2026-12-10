@@ -23,6 +23,11 @@ struct AudioStats: Equatable, Sendable {
     let loudestShortTerm: Double?
     /// Where that loudest window starts, in seconds.
     let loudestShortTermStart: TimeInterval?
+    /// Integrated loudness (LUFS) of each channel on its own, for a file with
+    /// two or more channels; nil for a mono file. Playback uses it to match
+    /// the loudness of one channel of a source against the mono output WaxOn
+    /// made from it.
+    let channelLUFS: [Double]?
 
     init(
         rms: Double,
@@ -31,7 +36,8 @@ struct AudioStats: Equatable, Sendable {
         lufs: Double,
         noiseFloor: Double? = nil,
         loudestShortTerm: Double? = nil,
-        loudestShortTermStart: TimeInterval? = nil
+        loudestShortTermStart: TimeInterval? = nil,
+        channelLUFS: [Double]? = nil
     ) {
         self.rms = rms
         self.peak = peak
@@ -40,6 +46,7 @@ struct AudioStats: Equatable, Sendable {
         self.noiseFloor = noiseFloor
         self.loudestShortTerm = loudestShortTerm
         self.loudestShortTermStart = loudestShortTermStart
+        self.channelLUFS = channelLUFS
     }
 }
 
@@ -71,12 +78,18 @@ struct OutputFile: Identifiable, Equatable {
     var waveform: WaveformData?
     var stats: AudioStats?
     var fileInfo: FileInfo?
+    /// The channel of the source this output was made from, when it was made
+    /// from one channel alone (WaxOn's Mono from a stereo source, or one side
+    /// of Split L/R). nil when it was made from every channel. Playback plays
+    /// the source the same way, so a comparison is of like with like.
+    var sourceChannel: Int?
 
     var id: URL { url }
 
-    init(url: URL, label: String) {
+    init(url: URL, label: String, sourceChannel: Int? = nil) {
         self.url = url
         self.label = label
+        self.sourceChannel = sourceChannel
     }
 
     /// Short labels that tell a job's outputs apart. Outputs whose extensions
@@ -124,8 +137,12 @@ struct FileItem: Identifiable, Equatable {
     var fileInfo: FileInfo?
     /// Populated when the job completes — one entry per file it wrote.
     var outputs: [OutputFile] = []
-    /// Which of `outputs` the detail pane is showing.
+    /// Which of `outputs` the detail pane is showing, or would show if it
+    /// were not showing the source.
     var selectedOutputIndex: Int = 0
+    /// The detail pane shows (and plays) the source file rather than an
+    /// output, once there are outputs to choose from.
+    var showingSource = false
     var metadata = EpisodeMetadata()
 
     init(url: URL) {
@@ -154,11 +171,19 @@ struct FileItem: Identifiable, Equatable {
     }
 
     /// The output the detail pane is showing, once its analysis has landed.
+    /// nil while it shows the source, so everything that falls back to the
+    /// source's waveform, stats and format does so.
     var selectedOutput: OutputFile? {
+        showingSource ? nil : comparisonOutput
+    }
+
+    /// The output the source is compared with: the one selected, whether or
+    /// not the pane is showing the source just now.
+    var comparisonOutput: OutputFile? {
         outputs.indices.contains(selectedOutputIndex) ? outputs[selectedOutputIndex] : outputs.first
     }
 
     static func == (lhs: FileItem, rhs: FileItem) -> Bool {
-        lhs.id == rhs.id && lhs.status == rhs.status && lhs.analysisStats == rhs.analysisStats && lhs.waveform == rhs.waveform && lhs.fileInfo == rhs.fileInfo && lhs.outputs == rhs.outputs && lhs.selectedOutputIndex == rhs.selectedOutputIndex && lhs.metadata == rhs.metadata
+        lhs.id == rhs.id && lhs.status == rhs.status && lhs.analysisStats == rhs.analysisStats && lhs.waveform == rhs.waveform && lhs.fileInfo == rhs.fileInfo && lhs.outputs == rhs.outputs && lhs.selectedOutputIndex == rhs.selectedOutputIndex && lhs.showingSource == rhs.showingSource && lhs.metadata == rhs.metadata
     }
 }

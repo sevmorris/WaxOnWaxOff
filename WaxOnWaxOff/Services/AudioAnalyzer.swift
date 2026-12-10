@@ -288,6 +288,9 @@ private struct VDSPAnalysisAccumulator {
     private var hopHistorySS: [[Double]]
     private var hopHistoryFrames: [Int] = []
     private var blockLoudnessEnergies = [Double]()
+    /// Each channel's share of every block in `blockLoudnessEnergies`, for
+    /// the per-channel loudness. Kept only when there are two or more.
+    private var channelBlockEnergies: [[Double]]
     /// Σ over channels of each 100 ms hop's K-weighted sum of squares — the
     /// raw material for the 3 s short-term loudness series.
     private var hopEnergies = [Double]()
@@ -324,6 +327,7 @@ private struct VDSPAnalysisAccumulator {
         hopFrames = max(1, Int((sr * 0.1).rounded()))
         hopChannelSumSq = [Double](repeating: 0, count: channels)
         hopHistorySS = Array(repeating: [], count: channels)
+        channelBlockEnergies = Array(repeating: [], count: channels >= 2 ? channels : 0)
         nfBlockFrames = max(1, Int((sr * 0.4).rounded()))
     }
 
@@ -435,7 +439,11 @@ private struct VDSPAnalysisAccumulator {
                     var blockSumSq = 0.0
                     for ch in 0..<channels {
                         let sumSS = hopHistorySS[ch].reduce(0, +)
-                        blockSumSq += sumSS / Double(totalHopFrames)
+                        let channelEnergy = sumSS / Double(totalHopFrames)
+                        blockSumSq += channelEnergy
+                        if !channelBlockEnergies.isEmpty {
+                            channelBlockEnergies[ch].append(channelEnergy)
+                        }
                     }
                     blockLoudnessEnergies.append(blockSumSq)
                 }
@@ -509,7 +517,10 @@ private struct VDSPAnalysisAccumulator {
             lufs: lufs,
             noiseFloor: noiseFloor,
             loudestShortTerm: loudest?.lufs,
-            loudestShortTermStart: loudest?.start
+            loudestShortTermStart: loudest?.start,
+            channelLUFS: channelBlockEnergies.isEmpty
+                ? nil
+                : channelBlockEnergies.map { AudioAnalyzer.computeGatedLUFS(blockEnergies: $0) }
         )
     }
 }

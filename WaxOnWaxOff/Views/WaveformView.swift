@@ -5,6 +5,11 @@ struct WaveformView: View {
     /// The file failed analysis, so no waveform is coming: show that instead
     /// of a spinner that never stops.
     var failed: Bool = false
+    /// Draws the playhead and moves it on a click. nil draws neither.
+    var playback: PlaybackController? = nil
+    /// Where the loudest 3 s of the file shown starts, so a click on its ▼
+    /// plays it.
+    var loudestStart: TimeInterval? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -24,7 +29,9 @@ struct WaveformView: View {
                         }
                     }
                     .overlay {
-                        if let map = data.loudness { LoudnessOverlay(map: map) }
+                        if data.loudness != nil || playback != nil {
+                            WaveformOverlay(map: data.loudness, playback: playback, loudestStart: loudestStart)
+                        }
                     }
                     .overlay(alignment: .bottomTrailing) {
                         if data.loudness != nil { LoudnessLegend().padding(4) }
@@ -209,51 +216,86 @@ struct WaveformShape: Shape {
     }
 }
 
-/// Over the heat-mapped waveform: a marker on the loudest stretch, and a
-/// cursor line with a time and short-term loudness readout while the pointer
-/// hovers. Its own view, so hover updates don't rebuild the waveform's
-/// gradient.
-private struct LoudnessOverlay: View {
-    let map: LoudnessMap
+/// Over the waveform: a marker on the loudest stretch and, while the pointer
+/// hovers, a cursor line with a time and short-term loudness readout (both
+/// from the heat map, so files of 3 s and more); the playhead; and a click to
+/// move it. Its own view, so hover and playhead updates don't rebuild the
+/// waveform's gradient.
+private struct WaveformOverlay: View {
+    let map: LoudnessMap?
+    let playback: PlaybackController?
+    let loudestStart: TimeInterval?
     @State private var hoverX: CGFloat?
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let n = map.shortTerm.count
             ZStack(alignment: .topLeading) {
-                if let hottest = map.hottestBucket {
-                    Image(systemName: "arrowtriangle.down.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.primary.opacity(0.75))
-                        .position(x: (CGFloat(hottest) + 0.5) / CGFloat(n) * w, y: 5)
-                        .accessibilityLabel("Loudest stretch")
+                // Clicks and hover on a layer of their own, under the marker.
+                // On the stack itself, the tap gesture would take in the ▼
+                // button: one element the size of the waveform, with the
+                // button's label and action, so a click anywhere played the
+                // loudest stretch.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point): hoverX = point.x
+                        case .ended: hoverX = nil
+                        }
+                    }
+                    .onTapGesture(coordinateSpace: .local) { point in
+                        guard let playback, w > 0 else { return }
+                        playback.seek(toFraction: Double(point.x / w))
+                    }
+                    .accessibilityHidden(true)
+                if let playback {
+                    Playhead(playback: playback, width: w, height: h)
                 }
-                if let x = hoverX, w > 0 {
+                if let map, let hottest = map.hottestBucket {
+                    loudestMarker
+                        .offset(x: (CGFloat(hottest) + 0.5) / CGFloat(map.shortTerm.count) * w - 9)
+                }
+                if let map, let x = hoverX, w > 0 {
+                    let n = map.shortTerm.count
                     let bucket = min(n - 1, max(0, Int(x / w * CGFloat(n))))
                     let flip = x > w / 2
                     Rectangle()
                         .fill(Color.primary.opacity(0.45))
                         .frame(width: 1, height: h)
                         .position(x: x, y: h / 2)
-                    readout(bucket: bucket)
+                        .allowsHitTesting(false)
+                    readout(map: map, bucket: bucket)
                         .frame(width: w, height: h, alignment: flip ? .topTrailing : .topLeading)
                         .offset(x: flip ? -(w - x) - 6 : x + 6, y: 14)
+                        .allowsHitTesting(false)
                 }
             }
             .frame(width: w, height: h)
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let point): hoverX = point.x
-                case .ended: hoverX = nil
-                }
-            }
         }
     }
 
-    private func readout(bucket: Int) -> some View {
+    /// ▼ over the loudest stretch: a button that plays it when playback is on
+    /// hand, a plain mark otherwise.
+    @ViewBuilder
+    private var loudestMarker: some View {
+        let mark = Image(systemName: "arrowtriangle.down.fill")
+            .font(.system(size: 8))
+            .foregroundStyle(.primary.opacity(0.75))
+            .frame(width: 18, height: 12)
+            .contentShape(Rectangle())
+        if let playback, let loudestStart {
+            Button { playback.play(from: loudestStart) } label: { mark }
+                .buttonStyle(.plain)
+                .help("The loudest stretch. Click to play it.")
+                .accessibilityLabel("Play the loudest stretch")
+        } else {
+            mark.accessibilityLabel("Loudest stretch")
+        }
+    }
+
+    private func readout(map: LoudnessMap, bucket: Int) -> some View {
         let lufs = map.shortTerm[bucket]
         let rel = map.relative(bucket)
         let time = ClockTime.string(Double(bucket) * map.bucketSeconds)
@@ -287,6 +329,29 @@ private struct LoudnessLegend: View {
         .padding(.vertical, 3)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
         .help("Colour shows short-term loudness (3 s windows) against this file's integrated loudness. ▼ marks the loudest stretch.")
+    }
+}
+
+/// The line where playback stands, drawn while it plays or once it has moved
+/// from the start. It reads the live position every frame while playing.
+private struct Playhead: View {
+    let playback: PlaybackController
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        if playback.isPlaying || playback.anchor > 0 {
+            TimelineView(.animation(paused: !playback.isPlaying)) { _ in
+                let duration = playback.duration
+                let x = duration > 0 ? CGFloat(playback.currentTime() / duration) * width : 0
+                Rectangle()
+                    .fill(Color.primary.opacity(0.9))
+                    .frame(width: 1.5, height: height)
+                    .position(x: min(max(0.75, x), width - 0.75), y: height / 2)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 

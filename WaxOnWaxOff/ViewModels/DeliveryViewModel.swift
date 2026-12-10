@@ -68,6 +68,16 @@ final class DeliveryViewModel {
         fileQueue.selectOutput(id: id, index: index)
     }
 
+    /// Shows a completed row's source in place of its output.
+    func showSource(id: UUID) {
+        fileQueue.showSource(id: id)
+    }
+
+    /// Switches a completed row between its source and its output.
+    func toggleSource(id: UUID) {
+        fileQueue.toggleSource(id: id)
+    }
+
     /// True from the moment a restart is scheduled until the new batch starts.
     ///
     /// `cancelProcessing()` clears `isProcessing` synchronously, but the restart
