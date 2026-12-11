@@ -362,13 +362,14 @@ struct WaxOffMainView: View {
                         waveformData: file.selectedOutput?.waveform ?? file.waveform,
                         failed: file.status.isError,
                         playback: playback,
-                        loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart
+                        loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart,
+                        clipping: (file.selectedOutput?.stats ?? file.stats)?.clipping
                     )
                         .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
                         .background(.black.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                    FileInfoStatsView(file: file, applyFloorWarnings: false, onPlayLoudest: { playback.play(from: $0) })
+                    FileInfoStatsView(file: file, applyFloorWarnings: false, onPlay: { playback.play(from: $0) })
                 }
                 .padding()
             } else {

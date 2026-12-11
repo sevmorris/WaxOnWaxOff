@@ -437,6 +437,7 @@
   <a href="#two-pass">Two-Pass Normalization</a>
   <a href="#true-peak">True Peak &amp; Oversampling</a>
   <a href="#noise-floor">Noise Floor Estimation</a>
+  <a href="#clipping">Clipping Detection</a>
   <a href="#phase-rotation">Phase Rotation</a>
   <a href="#dynamic-leveling">Dynamic Leveling</a>
   <a class="section-head" href="#">Design Decisions</a>
@@ -721,6 +722,14 @@
     <p><strong>WaxOff suppresses both the color-coding and the badge.</strong> The thresholds above are calibrated for a raw, unedited speech floor — the gap between words where the mic captures only the room. A finished delivery mix legitimately carries continuous low-level content there: music beds, room tone deliberately left under the voice, sustained ambience. That content reads as a high floor without being a defect, so flagging it on a delivery file would be a false alarm. WaxOff still computes and displays the same FLOOR stat — measured with a fixed 80 Hz cutoff, matching WaxOn's default — and only withholds the warning/critical styling. WaxOn's thresholds (−50 / −40 dBFS) and behavior are unchanged.</p>
   </section>
 
+  <!-- Clipping -->
+  <section id="clipping">
+    <h2>Clipping Detection</h2>
+    <p>A converter or a recorder that runs out of headroom holds every sample past its range at the rail, and the flat tops it leaves are heard as harsh, buzzy distortion. The same analysis pass that measures RMS and LUFS looks for them, by the rule Audacity's Find Clipping uses: a sample is clipped when its magnitude is at least 32767/32768 of full scale, the largest positive 16-bit value; a clipped run starts at three clipped samples in a row and ends at three samples in a row that are not. One or two samples at the rail are a waveform that happens to peak there; three in a row are a flat top. The rule is the same for a 24-bit or floating-point file, which has run out of room just as surely that close to full scale, and a floating-point sample past ±1.0 counts too, since it clips the moment it is written as fixed point.</p>
+    <p>Clipping on a shout puts a run on nearly every cycle of the voice, hundreds a second, so the app groups runs less than 0.5 s apart into one stretch, the part a person goes to listen to. CLIPPED counts the stretches with the channels merged, so a stretch where both channels clip counts once, and the waveform marks each channel's own. The check costs almost nothing: each chunk of the pass is scanned sample by sample only when its peak reaches the threshold, which in a sound recording is almost never.</p>
+    <p>An output cannot show its source's clipping by the same rule. Every output ends at a ceiling below full scale (WaxOn's fixed −1.0, WaxOff's true-peak limiter), so an output's own count is almost always none. The flat tops are still in its audio, a few decibels lower. The stats strip therefore shows the source's figure for an output that has none of its own, marked (src), and for an output made from one channel of the source, that channel's figure alone. Repair belongs before processing, in a de-clip tool such as iZotope RX: rebuilding a waveform that is missing its tops means guessing at them, and WaxOn and WaxOff only measure.</p>
+  </section>
+
   <!-- Phase Rotation -->
   <section id="phase-rotation">
     <h2>Phase Rotation and Crest Factor</h2>
@@ -1003,7 +1012,7 @@
     <p>The file stats panel (RMS, Peak, Crest, LUFS, LOUDEST, FLOOR) and the FFmpeg processing pipeline both implement ITU-R BS.1770 concepts, but they are separate code paths and are not guaranteed to match exactly.</p>
 
     <h3>Stats Panel: Native Analyzer</h3>
-    <p>When you drop a file into WaxOn or WaxOff, the app analyzes it with an in-process Swift implementation (<code>AudioAnalyzer</code>): K-weighting coefficients computed via the bilinear transform at the file's sample rate, 400 ms / 75%-overlap gating for LUFS, and the 10th-percentile noise-floor estimate described in <a href="#noise-floor">Noise Floor Estimation</a>. This runs once at load time and costs no extra FFmpeg passes. The analyzer and the waveform view are vectorized with Accelerate/vDSP, and both are fed from a single decode: the stats and waveform of a source file at load, and of a rendered file after processing. The same pass gives the short-term loudness behind the LOUDEST stat and the waveform colours; see <a href="#short-term">Short-Term Loudness and the Waveform Colours</a>.</p>
+    <p>When you drop a file into WaxOn or WaxOff, the app analyzes it with an in-process Swift implementation (<code>AudioAnalyzer</code>): K-weighting coefficients computed via the bilinear transform at the file's sample rate, 400 ms / 75%-overlap gating for LUFS, and the 10th-percentile noise-floor estimate described in <a href="#noise-floor">Noise Floor Estimation</a>, and the clipped runs described in <a href="#clipping">Clipping Detection</a>. This runs once at load time and costs no extra FFmpeg passes. The analyzer and the waveform view are vectorized with Accelerate/vDSP, and both are fed from a single decode: the stats and waveform of a source file at load, and of a rendered file after processing. The same pass gives the short-term loudness behind the LOUDEST stat and the waveform colours; see <a href="#short-term">Short-Term Loudness and the Waveform Colours</a>.</p>
     <p>The RMS stat uses a <strong>mono fold-down</strong> before squaring: each stereo frame is summed to (L+R)/2 before the RMS accumulation. For correlated material (mono or near-mono sources) this closely tracks per-channel power, but for wide or decorrelated stereo the fold-down under-reads true RMS by up to 3 dB, and for out-of-phase material it collapses toward −∞. Because Peak is the per-channel maximum (not a fold-down), Crest (Peak − RMS) reads higher than expected on wide mixes and substantially higher on phase-problematic sources. This is a known characteristic of the stat, not a measurement error.</p>
 
     <h3>Processing: FFmpeg's Measurements</h3>

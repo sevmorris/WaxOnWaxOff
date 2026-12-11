@@ -57,6 +57,7 @@ struct HelpView: View {
                     definition("Click the waveform", "Moves playback to that point.")
                     definition("← and →", "Moves playback back or forward 5 seconds.")
                     definition("▼ or LOUDEST", "Plays from the loudest 3 seconds of the file.")
+                    definition("CLIPPED", "Plays from the first place where the file clips. Red bars on the waveform mark each place, and a red waveform icon in the file list marks the file.")
                     definition("S", "After processing, changes between the source and the output. Playback continues at the same point. You can also click SOURCE or an output tag.")
                     text("""
                     Match Loudness plays the louder file at the level of the quieter file. \

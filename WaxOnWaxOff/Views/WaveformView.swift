@@ -10,6 +10,8 @@ struct WaveformView: View {
     /// Where the loudest 3 s of the file shown starts, so a click on its ▼
     /// plays it.
     var loudestStart: TimeInterval? = nil
+    /// Where the file shown clips, drawn as red bands in the channel's lane.
+    var clipping: ClippingReport? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -26,6 +28,11 @@ struct WaveformView: View {
                             stereoView(data: data)
                         } else {
                             monoView(data: data)
+                        }
+                    }
+                    .overlay {
+                        if let clipping, !clipping.isEmpty {
+                            ClipMarks(report: clipping, lanes: stereo ? 2 : 1)
                         }
                     }
                     .overlay {
@@ -183,6 +190,62 @@ struct WaveformView: View {
             return "0"
         }
         return String(format: "%.0f", db)
+    }
+}
+
+/// Marks each clipped stretch in the lane of the channel that clipped: a red
+/// bar along both rails, where the clipped samples sit, over a faint red
+/// wash. A wash alone reads as one more warm colour of the loudness heat map,
+/// whose loudest stretches are orange already; the bars are a shape nothing
+/// else draws. L and R lanes in a stereo view; the whole height for a mono
+/// file and for channels past the second, which the view draws no lane for.
+/// At least 2 pt wide, since a stretch can be a few samples of an hour. Under
+/// the overlay that takes clicks, so a click on a mark seeks there.
+private struct ClipMarks: View {
+    let report: ClippingReport
+    let lanes: Int
+
+    private static let railHeight: CGFloat = 3
+
+    var body: some View {
+        GeometryReader { geo in
+            let rects = laneRects(width: geo.size.width, height: geo.size.height)
+            ZStack {
+                Path { path in for r in rects { path.addRect(r) } }
+                    .fill(Color.meterCritical.opacity(0.18))
+                Path { path in
+                    for r in rects {
+                        path.addRect(CGRect(x: r.minX, y: r.minY, width: r.width, height: Self.railHeight))
+                        path.addRect(CGRect(x: r.minX, y: r.maxY - Self.railHeight, width: r.width, height: Self.railHeight))
+                    }
+                }
+                .fill(Color.meterCritical)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// One rectangle per channel's stretch, the height of that channel's lane.
+    private func laneRects(width w: CGFloat, height h: CGFloat) -> [CGRect] {
+        guard report.duration > 0, w > 0 else { return [] }
+        // stereoView: two equal lanes around a 1 pt divider with 1 pt of
+        // spacing either side.
+        let gap: CGFloat = 3
+        let laneHeight = lanes == 2 ? (h - gap) / 2 : h
+        var rects: [CGRect] = []
+        for (channel, stretches) in report.channels.enumerated() {
+            let lane: CGFloat? = lanes == 2 && channel < 2 ? CGFloat(channel) : nil
+            let top = lane.map { $0 * (laneHeight + gap) } ?? 0
+            let height = lane == nil ? h : laneHeight
+            for stretch in stretches {
+                let x0 = CGFloat(stretch.start / report.duration) * w
+                let x1 = CGFloat(stretch.end / report.duration) * w
+                let width = max(2, x1 - x0)
+                rects.append(CGRect(x: (x0 + x1 - width) / 2, y: top, width: width, height: height))
+            }
+        }
+        return rects
     }
 }
 
