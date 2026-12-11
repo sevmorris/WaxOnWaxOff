@@ -96,7 +96,7 @@ cleanup() {
         git -C "${PROJECT_DIR:-.}" checkout -- "${PROJECT:-}/project.pbxproj" 2>/dev/null || true
     fi
     # Same reasoning for the docs rewrite, one window later. These three paths
-    # are exactly the ones the `git add` below stages, so a failure between the
+    # are exactly the ones the docs commit below names, so a failure between the
     # first sed and that commit restores the same set it would have committed.
     if (( ${DOCS_ACTIVE:-0} )); then
         git -C "${PROJECT_DIR:-.}" checkout -- \
@@ -219,6 +219,14 @@ ok "Releasing from main"
 # commit by its SHA rather than HEAD, so a change after the last check cannot be
 # published either. A stop here is an ordinary `fail`, so the EXIT trap still
 # puts back any version or docs change not yet committed.
+#
+# Each commit also names its files (`git commit -m … -- <paths>`) and stages
+# nothing first. A bare `git commit` takes the whole index, so a change someone
+# else had staged in the meantime would have gone out inside a release commit
+# and on to main. Named paths leave it staged, and still theirs. A failed commit
+# then leaves the index untouched too, which the EXIT trap needs: its
+# `git checkout --` restores from the index, so after a `git add` and a failed
+# commit it put back the staged bump rather than the committed file.
 RELEASE_START=$(git rev-parse HEAD)
 RELEASE_HEAD=$RELEASE_START   # the last commit this script made, until then the start
 RELEASE_COMMITS=0             # how many commits this script has made
@@ -641,8 +649,7 @@ ok "DMG contains $DMG_VERSION, with its installer window layout"
 step "Committing version and build number bump"
 assert_head_unmoved "commit the version bump"
 if [[ -n "$(git status --short -- "$PROJECT/project.pbxproj")" ]]; then
-    git add "$PROJECT/project.pbxproj"
-    git commit -m "Bump version to $VERSION"
+    git commit -m "Bump version to $VERSION" -- "$PROJECT/project.pbxproj"
     record_release_commit
     ok "Committed version bump ($CURRENT → $VERSION, build $BUILD_NUM → $NEXT_BUILD)"
 else
@@ -650,14 +657,13 @@ else
 fi
 # Disarm: the bump is committed (or there was nothing to commit), so the working
 # tree no longer carries it and the trap must not revert on a successful exit.
-# Placed after the `fi` so a failing `git add`/`git commit` still leaves the trap
-# armed — those exit with the bump uncommitted, which is exactly the case it
-# exists for.
+# Placed after the `fi` so a failing `git commit` still leaves the trap armed —
+# it exits with the bump uncommitted, which is exactly the case it exists for.
 BUMP_ACTIVE=0
 
 # ── Update docs (README + manual) to point at the new version ────────────────
 # Per project convention: rewrite unconditionally and let `git status --porcelain`
-# decide whether anything actually changed before committing.
+# on these files decide whether anything actually changed before committing.
 step "Updating docs to ${TAG}"
 
 # Armed before the first of the eight seds below. Arming after any one of them
@@ -686,18 +692,17 @@ if grep -E "WaxOnWaxOff-v[0-9]+\.[0-9]+\.[0-9]+\.dmg" "$MANUAL_IDX" "$LANDING_ID
 fi
 
 assert_head_unmoved "commit the docs update"
-if [[ -n "$(git status --porcelain)" ]]; then
-    git add "$MANUAL_IDX" "$LANDING_IDX" "$PROJECT_DIR/README.md"
-    git commit -m "docs: update download link to ${TAG}"
+if [[ -n "$(git status --porcelain -- "$MANUAL_IDX" "$LANDING_IDX" "$PROJECT_DIR/README.md")" ]]; then
+    git commit -m "docs: update download link to ${TAG}" \
+        -- "$MANUAL_IDX" "$LANDING_IDX" "$PROJECT_DIR/README.md"
     record_release_commit
     ok "Docs point to ${TAG}"
 else
     ok "Docs already up to date"
 fi
 # Disarm: the rewrite is committed (or there was nothing to commit). Placed
-# after the `fi` so a failing `git add`/`git commit` still leaves the trap
-# armed — those exit with the rewrite uncommitted, which is the case it exists
-# for.
+# after the `fi` so a failing `git commit` still leaves the trap armed — it
+# exits with the rewrite uncommitted, which is the case it exists for.
 DOCS_ACTIVE=0
 
 # ── Tag and push ──────────────────────────────────────────────────────────────
