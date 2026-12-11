@@ -150,15 +150,15 @@ for b in ffmpeg ffprobe; do
     [ -z "$extern" ] || { echo "FAIL: $b has non-system dynamic deps:" >&2; echo "$extern" >&2; exit 1; }
 done
 for bad in enable-gpl enable-nonfree enable-version3; do
-    printf '%s' "$cfg" | grep -q -- "--$bad" && { echo "FAIL: --$bad present" >&2; exit 1; }
+    grep -q -- "--$bad" <<< "$cfg" && { echo "FAIL: --$bad present" >&2; exit 1; }
 done
-printf '%s' "$cfg" | grep -q -- '--enable-libmp3lame' || { echo "FAIL: libmp3lame missing" >&2; exit 1; }
-minos="$(otool -l "$BIN/ffmpeg" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')"
+grep -q -- '--enable-libmp3lame' <<< "$cfg" || { echo "FAIL: libmp3lame missing" >&2; exit 1; }
+minos="$(awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}' < <(otool -l "$BIN/ffmpeg"))"
 [ "$minos" = "$DEPTARGET" ] || { echo "FAIL: minos $minos != $DEPTARGET" >&2; exit 1; }
 # Asserted separately from the execution gate above: a dyld that still accepts
 # a binary without LC_UUID would let one through there.
 for b in ffmpeg ffprobe; do
-    otool -l "$BIN/$b" | grep -q 'cmd LC_UUID' || { echo "FAIL: $b has no LC_UUID" >&2; exit 1; }
+    grep -q 'cmd LC_UUID' < <(otool -l "$BIN/$b") || { echo "FAIL: $b has no LC_UUID" >&2; exit 1; }
 done
 
 cp "$BIN/ffmpeg" "$BIN/ffprobe" "$OUT_DIR/"
