@@ -80,7 +80,9 @@ struct TimeRuler: View {
             while true {
                 let t = i * (showMinor ? minor : step)
                 if t > window.end { break }
-                let x = window.x(at: t, width: w)
+                // CGFloat throughout: Swift 6.2 (Xcode 26.3) finds `+`
+                // ambiguous when Double and CGFloat meet in one CGPoint.
+                let x = CGFloat(window.x(at: t, width: w))
                 let major = !showMinor || i.truncatingRemainder(dividingBy: 5) == 0
                 if major {
                     ticks.move(to: CGPoint(x: x, y: 0))
@@ -89,7 +91,8 @@ struct TimeRuler: View {
                         let text = Text(TimeRulerScale.label(t, decimals: decimals))
                             .font(.system(size: 9, design: .monospaced))
                             .foregroundStyle(.secondary)
-                        context.draw(text, at: CGPoint(x: x + 3, y: size.height / 2 + 1), anchor: .leading)
+                        let labelY: CGFloat = size.height / 2 + 1
+                        context.draw(text, at: CGPoint(x: x + 3, y: labelY), anchor: .leading)
                     }
                 } else {
                     minorTicks.move(to: CGPoint(x: x, y: 0))
