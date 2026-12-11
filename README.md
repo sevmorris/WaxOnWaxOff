@@ -77,9 +77,9 @@ Requires macOS 15.0+ on Apple Silicon. On macOS 14 (Sonoma), use [WaxOn/WaxOff 2
 ---
 
 ## Operational Specifications
-* **Waveform Audit:** Waveform preview with dB scaling, coloured by short-term loudness so the loudest stretches stand out, with a hover readout of time and loudness.
+* **Waveform Audit:** Waveform preview with dB scaling, coloured by short-term loudness so the loudest stretches stand out, with clipping, dropouts and silences of 2 s or more marked on it, and a hover readout of time and loudness.
 * **Playback and A/B:** Play any file from the waveform (Space, click to seek, ←/→ to skip). After processing, switch between the source and the output at the same position (S), with Match Loudness turning the louder one down so you hear the processing rather than the level.
-* **Metadata Stats:** RMS, Peak, Clipped (where the file clips, marked on the waveform), Crest Factor, Integrated LUFS, Loudest (the loudest 3 s and where it starts), and Floor estimation.
+* **Metadata Stats:** RMS, Peak, Clipped (where the file clips), Dropouts (gaps of digital silence, when there are any), Crest Factor, Integrated LUFS, Loudest (the loudest 3 s and where it starts), and Floor estimation.
 * **Concurrency:** Adaptive batch processing — scales with available CPU cores.
 * **Environment:** macOS 15.0+ (Sequoia) on **Apple Silicon (M-series) Macs** (arm64). Intel Macs are not supported.
 * **Dependencies:** Bundled FFmpeg; no external installation required.

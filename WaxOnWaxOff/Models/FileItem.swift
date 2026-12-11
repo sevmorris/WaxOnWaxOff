@@ -28,9 +28,12 @@ struct AudioStats: Equatable, Sendable {
     /// the loudness of one channel of a source against the mono output WaxOn
     /// made from it.
     let channelLUFS: [Double]?
-    /// Where the file clips (Find Clipping). nil only for stats made without
-    /// the analyzer, as tests do.
-    let clipping: ClippingReport?
+    /// Where the file clips (Find Clipping), drops out to digital silence,
+    /// and is silent for 2 s or more. nil only for stats made without the
+    /// analyzer, as tests do.
+    let clipping: StretchReport?
+    let dropouts: StretchReport?
+    let silence: StretchReport?
 
     init(
         rms: Double,
@@ -41,7 +44,9 @@ struct AudioStats: Equatable, Sendable {
         loudestShortTerm: Double? = nil,
         loudestShortTermStart: TimeInterval? = nil,
         channelLUFS: [Double]? = nil,
-        clipping: ClippingReport? = nil
+        clipping: StretchReport? = nil,
+        dropouts: StretchReport? = nil,
+        silence: StretchReport? = nil
     ) {
         self.rms = rms
         self.peak = peak
@@ -52,6 +57,8 @@ struct AudioStats: Equatable, Sendable {
         self.loudestShortTermStart = loudestShortTermStart
         self.channelLUFS = channelLUFS
         self.clipping = clipping
+        self.dropouts = dropouts
+        self.silence = silence
     }
 }
 

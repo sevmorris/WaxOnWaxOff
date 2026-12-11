@@ -163,19 +163,17 @@ struct FileRowView: View {
                         .accessibilityValue(Self.metadataSummary(file.metadata))
                 }
 
-                // Not gated on processing either: the source clipped, and the
-                // distortion is in every output made from it.
-                if let clipping = file.stats?.clipping, let first = clipping.first {
-                    // An icon, like the noise-floor triangle: the row is
-                    // narrow, and a name and the channel badge already wrap.
-                    let count = clipping.stretches.count
-                    let summary = "\(count) place\(count == 1 ? "" : "s"), first at \(ClockTime.string(first))"
+                // Not gated on processing either: the source clipped or
+                // dropped out, and every output made from it carries that.
+                // An icon, like the noise-floor triangle: the row is narrow,
+                // and a name and the channel badge already wrap.
+                if let problems = Self.audioProblems(file.stats) {
                     Image(systemName: "waveform.badge.exclamationmark")
                         .foregroundStyle(Color.meterCritical)
                         .font(.caption)
-                        .help("Clips in \(summary). Select the file to see where.")
-                        .accessibilityLabel("Clipped")
-                        .accessibilityValue(summary)
+                        .help(problems.summary + " Select the file to see where.")
+                        .accessibilityLabel(problems.label)
+                        .accessibilityValue(problems.summary)
                 }
 
                 if showsNoiseFloorWarning {
@@ -274,6 +272,27 @@ struct FileRowView: View {
     /// documented to honor newlines; if this one instead renders as a single
     /// run-together line, the fix is entirely local to this function and its
     /// tests.
+    /// What the red waveform icon says: where the file clips and drops out.
+    /// nil when it does neither.
+    nonisolated static func audioProblems(_ stats: AudioStats?) -> (label: String, summary: String)? {
+        var labels: [String] = []
+        var sentences: [String] = []
+        if let clipping = stats?.clipping, let first = clipping.first {
+            let count = clipping.stretches.count
+            labels.append("Clipped")
+            sentences.append("Clips in \(count) place\(count == 1 ? "" : "s"), first at \(ClockTime.string(first)).")
+        }
+        if let dropouts = stats?.dropouts, let first = dropouts.first {
+            let count = dropouts.stretches.count
+            labels.append(labels.isEmpty ? "Drops out" : "drops out")
+            sentences.append(count == 1
+                ? "Drops out once, at \(ClockTime.string(first))."
+                : "Drops out in \(count) places, first at \(ClockTime.string(first)).")
+        }
+        guard !labels.isEmpty else { return nil }
+        return (labels.joined(separator: " and "), sentences.joined(separator: " "))
+    }
+
     nonisolated static func metadataSummary(_ metadata: EpisodeMetadata) -> String {
         var parts: [String] = []
         if !metadata.podcastName.isEmpty { parts.append("Podcast: \(metadata.podcastName)") }

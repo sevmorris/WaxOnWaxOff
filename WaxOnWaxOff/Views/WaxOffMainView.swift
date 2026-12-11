@@ -363,7 +363,7 @@ struct WaxOffMainView: View {
                         failed: file.status.isError,
                         playback: playback,
                         loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart,
-                        clipping: (file.selectedOutput?.stats ?? file.stats)?.clipping
+                        findings: WaveformFindings(file.selectedOutput?.stats ?? file.stats)
                     )
                         .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
                         .background(.black.opacity(0.05))

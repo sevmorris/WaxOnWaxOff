@@ -57,13 +57,19 @@ struct HelpView: View {
                     definition("Click the waveform", "Moves playback to that point.")
                     definition("← and →", "Moves playback back or forward 5 seconds.")
                     definition("▼ or LOUDEST", "Plays from the loudest 3 seconds of the file.")
-                    definition("CLIPPED", "Plays from the first place where the file clips. Red bars on the waveform mark each place, and a red waveform icon in the file list marks the file.")
+                    definition("CLIPPED", "Plays from the first place where the file clips. Red bars on the edges of the waveform mark each place, and a red waveform icon in the file list marks the file.")
+                    definition("DROPOUTS", "Plays from 1 second before the first place where the audio falls to digital silence in the middle of sound. Red lines through the waveform mark each place. The stat shows only when the app finds dropouts.")
                     definition("S", "After processing, changes between the source and the output. Playback continues at the same point. You can also click SOURCE or an output tag.")
                     text("""
                     Match Loudness plays the louder file at the level of the quieter file. \
                     Then you hear what the processing did, not a change in level. It never \
                     makes a file louder. If the output is one channel of the source, SOURCE \
                     plays only that channel.
+                    """)
+                    text("""
+                    A grey band on the waveform marks a silence of 2 seconds or more. Put the \
+                    pointer on the waveform to see the time, the loudness, and whether that \
+                    place clips, drops out or is silent.
                     """)
                 }
 
