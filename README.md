@@ -97,7 +97,7 @@ cd WaxOnWaxOff
 open WaxOnWaxOff.xcodeproj
 ```
 
-Xcode runs `scripts/fetch-ffmpeg.sh` automatically before each build, so the very first build will pull pinned `ffmpeg` and `ffprobe` (~45 MB combined) from a [GitHub release asset](https://github.com/sevmorris/WaxOnWaxOff/releases/tag/ffmpeg-deps-9.0.3-audio-arm64-r5) and verify SHA-256s. You can also run the script standalone for CI or to re-verify checksums. Those binaries are built by `scripts/build-ffmpeg.sh` in this repository — audio-only, LGPL, no GPL components. See `Vendor/README.md` for the manifest, licenses, and update instructions.
+Xcode runs `scripts/fetch-ffmpeg.sh` automatically before each build, so the very first build will pull pinned `ffmpeg` and `ffprobe` (~45 MB combined) from a [GitHub release asset](https://github.com/sevmorris/WaxOnWaxOff/releases/tag/ffmpeg-deps-9.0.3-audio-arm64-r6) and verify SHA-256s. You can also run the script standalone for CI or to re-verify checksums. Those binaries are built by `scripts/build-ffmpeg.sh` in this repository — audio-only, LGPL, no GPL components. See `Vendor/README.md` for the manifest, licenses, and update instructions.
 
 ## Technical Origin
 I designed the signal chain and DSP parameters. The Swift implementation was built with AI assistance. The audio processing logic — WaxOff's two-pass loudnorm per the FFmpeg spec, WaxOn's single `ebur128` measurement and constant gain, and ITU-R BS.1770-compliant K-weighting — reflects deliberate choices, not defaults.

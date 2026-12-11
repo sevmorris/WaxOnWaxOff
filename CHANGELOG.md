@@ -11,6 +11,7 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 - **Click CLIPPED or DROPOUTS to zoom in on the first place** as it plays. For a dropout, which plays from a second before, the view stays on the dropout until playback reaches it.
 
 **Changed**
+- **LAME 4.1.** The MP3 encoder in the bundled FFmpeg moves up from LAME 4.0. WAV output is unchanged: in a comparison of the two builds over 17 test files, every stage of both chains came out bit-identical. MP3 exports change, as LAME 4.1 intends: at a constant bitrate it no longer strengthens its noise shaping. On speech an MP3's loudness and true peak are the same as before, within 0.01 LU and 0.06 dB. On white noise, a harsher signal than any recording, the MP3 comes out 0.6 LU louder and its true peak 2.8 dB higher. The build is otherwise the same FFmpeg 9.0.3, now recipe revision r6 (`ffmpeg-deps-9.0.3-audio-arm64-r6`).
 - The waveform keeps the sign of the audio: it draws each channel's lowest and highest sample, where it used to draw the peak magnitude mirrored about the centre line, so it shows which rail a clipped stretch sits on. The red bars, red lines and grey bands stay on what they mark at any zoom; zoomed in until a dropout is wider than a few points, it shows as a red line on each side of the gap with a pale red between them.
 
 **Documentation**

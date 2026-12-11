@@ -21,8 +21,10 @@ TP_TOL="0.1"
 # Pre-registered divergences:
 #   MP3 — a LAME version change alters the bitstream by design: 3.99.5 -> 3.100
 #   at the first LGPL build, 3.100 -> 4.0 at recipe r5 (declared 2026-09-24,
-#   before that run). MP3 gets LUFS/TP + format gates, never a null gate. When
-#   LAME is unchanged, compare the decoded MP3s by hand as well.
+#   before that run), and 4.0 -> 4.1 at r6, whose CBR encodes no longer amplify
+#   the noise shaping and which adds a NEON routine on arm64 (declared
+#   2026-12-10, before that run). MP3 gets LUFS/TP + format gates, never a null
+#   gate. When LAME is unchanged, compare the decoded MP3s by hand as well.
 #
 # bash 3.2-safe. Env: WOW_PARITY_CORPUS, WOW_OLD_FFMPEG, WOW_NEW_FFMPEG.
 

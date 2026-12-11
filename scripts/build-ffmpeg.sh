@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-ffmpeg.sh — Build the pinned audio-only static ffmpeg/ffprobe for bundling.
 #
-# Produces LGPL-2.1-or-later binaries: FFmpeg 9.0.3 with libmp3lame (LAME 4.0),
+# Produces LGPL-2.1-or-later binaries: FFmpeg 9.0.3 with libmp3lame (LAME 4.1),
 # NO --enable-gpl / --enable-nonfree, no video/image external libraries. This is
 # the Corresponding Source recipe — provenance is ours, not a third-party build.
 #
@@ -40,9 +40,9 @@ OUT_DIR="${1:-$PROJECT_DIR/build/ffmpeg-audio}"
 FFMPEG_VERSION="9.0.3"
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
 FFMPEG_SHA="ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da"
-LAME_VERSION="4.0"
+LAME_VERSION="4.1"
 LAME_URL="https://downloads.sourceforge.net/project/lame/lame/${LAME_VERSION}/lame-${LAME_VERSION}.tar.gz"
-LAME_SHA="3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb"
+LAME_SHA="9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11"
 
 # --- Deployment target: read from the project, assert all configs agree ---------
 # grep -m1 would silently pick one of Debug/Release × project/target; instead
