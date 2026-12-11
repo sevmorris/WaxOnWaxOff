@@ -1,44 +1,15 @@
 import Accelerate
 import AVFoundation
 
-/// Where a file clips: each channel's clipped stretches, and the same with the
-/// channels merged. Detect only. Nothing reads it to change the audio.
-nonisolated struct ClippingReport: Equatable, Sendable {
-    struct Stretch: Equatable, Sendable {
-        /// Seconds from the start of the file: the first clipped sample.
-        let start: TimeInterval
-        /// Just past the last clipped sample.
-        let end: TimeInterval
-    }
-
-    /// Each channel's clipped stretches, in time order.
-    let channels: [[Stretch]]
-    /// The channels' stretches merged, so a stretch where both channels clip
-    /// counts once. What the CLIPPED stat counts.
-    let stretches: [Stretch]
-    /// The file's length, to place the stretches on the waveform.
-    let duration: TimeInterval
-
-    var isEmpty: Bool { stretches.isEmpty }
-    var first: TimeInterval? { stretches.first?.start }
-
-    /// The same report for one channel alone, as heard in an output made from
-    /// that channel. The whole report when there is no such channel.
-    func channel(_ index: Int) -> ClippingReport {
-        guard channels.indices.contains(index) else { return self }
-        return ClippingReport(channels: [channels[index]], stretches: channels[index], duration: duration)
-    }
-}
-
 /// Find Clipping, after Audacity's: a run of three or more samples at full
 /// scale is clipping, and it ends at three samples that are not. Fed every
 /// chunk of the analysis pass. A chunk whose peak is below full scale, which
 /// is nearly all of them in a sound recording, costs one vDSP call per channel.
 ///
 /// Audacity labels every such run, and clipping on a shout puts one on each
-/// cycle of the voice, hundreds a second. Runs closer together than
-/// `stretchGap` are grouped here into one stretch, the part a person goes to
-/// listen to.
+/// cycle of the voice, hundreds a second. `StretchCollector` groups runs
+/// closer together than half a second into one stretch, the part a person
+/// goes to listen to.
 nonisolated struct ClipDetector {
     /// Full scale: the largest positive 16-bit sample, 32767/32768, which is
     /// where Audacity draws its clipping line. A 16-bit file clips at this or
@@ -50,14 +21,6 @@ nonisolated struct ClipDetector {
     static let startRun = 3
     /// Samples below full scale in a row that end one.
     static let stopRun = 3
-    /// Runs closer together than this are one stretch.
-    static let stretchGap: TimeInterval = 0.5
-
-    private struct FrameRange {
-        var start: Int
-        /// One past the last clipped frame.
-        var end: Int
-    }
 
     private struct Channel {
         var clippedRun = 0
@@ -66,7 +29,6 @@ nonisolated struct ClipDetector {
         /// Where the open run started, while one is open.
         var openStart: Int?
         var lastClipped = 0
-        var stretches: [FrameRange] = []
 
         mutating func clipped(at frame: Int) {
             if clippedRun == 0 { runStart = frame }
@@ -80,35 +42,29 @@ nonisolated struct ClipDetector {
             }
         }
 
-        mutating func unclipped(count: Int, gapFrames: Int) {
+        /// The run that ends here, if one does.
+        mutating func unclipped(count: Int) -> (start: Int, end: Int)? {
             clippedRun = 0
-            guard openStart != nil else { return }
+            guard openStart != nil else { return nil }
             unclippedRun += count
-            if unclippedRun >= ClipDetector.stopRun { close(gapFrames: gapFrames) }
+            return unclippedRun >= ClipDetector.stopRun ? close() : nil
         }
 
-        mutating func close(gapFrames: Int) {
-            guard let start = openStart else { return }
-            let run = FrameRange(start: start, end: lastClipped + 1)
-            if let last = stretches.last, run.start - last.end <= gapFrames {
-                stretches[stretches.count - 1].end = run.end
-            } else {
-                stretches.append(run)
-            }
+        mutating func close() -> (start: Int, end: Int)? {
+            guard let start = openStart else { return nil }
             openStart = nil
             unclippedRun = 0
+            return (start, lastClipped + 1)
         }
     }
 
-    private let sampleRate: Double
-    private let gapFrames: Int
     private var channels: [Channel]
+    private var collector: StretchCollector
     private var frame = 0
 
     init(channels: Int, sampleRate: Double) {
-        self.sampleRate = sampleRate
-        gapFrames = Int((Self.stretchGap * sampleRate).rounded())
         self.channels = Array(repeating: Channel(), count: channels)
+        collector = StretchCollector(channels: channels, sampleRate: sampleRate)
     }
 
     mutating func consume(_ buffer: AVAudioPCMBuffer) {
@@ -120,14 +76,14 @@ nonisolated struct ClipDetector {
             var peak: Float = 0
             vDSP_maxmgv(samples, 1, &peak, vDSP_Length(n))
             if peak < Self.fullScale {
-                channels[ch].unclipped(count: n, gapFrames: gapFrames)
+                record(channels[ch].unclipped(count: n), channel: ch)
                 continue
             }
             for i in 0..<n {
                 if abs(samples[i]) >= Self.fullScale {
                     channels[ch].clipped(at: frame + i)
                 } else {
-                    channels[ch].unclipped(count: 1, gapFrames: gapFrames)
+                    record(channels[ch].unclipped(count: 1), channel: ch)
                 }
             }
         }
@@ -135,22 +91,12 @@ nonisolated struct ClipDetector {
     }
 
     /// Closes a run still open at the end of the file.
-    mutating func finish() -> ClippingReport {
-        for ch in channels.indices { channels[ch].close(gapFrames: gapFrames) }
-        let sr = sampleRate > 0 ? sampleRate : 1
-        let perChannel = channels.map { channel in
-            channel.stretches.map {
-                ClippingReport.Stretch(start: Double($0.start) / sr, end: Double($0.end) / sr)
-            }
-        }
-        var merged: [ClippingReport.Stretch] = []
-        for stretch in perChannel.joined().sorted(by: { $0.start < $1.start }) {
-            if let last = merged.last, stretch.start - last.end <= Self.stretchGap {
-                merged[merged.count - 1] = .init(start: last.start, end: max(last.end, stretch.end))
-            } else {
-                merged.append(stretch)
-            }
-        }
-        return ClippingReport(channels: perChannel, stretches: merged, duration: Double(frame) / sr)
+    mutating func finish() -> StretchReport {
+        for ch in channels.indices { record(channels[ch].close(), channel: ch) }
+        return collector.report(frames: frame)
+    }
+
+    private mutating func record(_ run: (start: Int, end: Int)?, channel: Int) {
+        if let run { collector.add(channel: channel, start: run.start, end: run.end) }
     }
 }

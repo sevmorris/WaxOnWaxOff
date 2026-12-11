@@ -179,43 +179,13 @@ final class ClippingTests: XCTestCase {
 
     /// Feeds the detector one buffer per element of `chunks`, each a list of
     /// channels of equal length.
-    private func detect(_ chunks: [[[Float]]]) throws -> ClippingReport {
-        let channels = chunks.first?.count ?? 1
-        var detector = ClipDetector(channels: channels, sampleRate: rate)
-        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
-        for chunk in chunks {
-            let frames = chunk[0].count
-            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-            buffer.frameLength = AVAudioFrameCount(frames)
-            let data = try XCTUnwrap(buffer.floatChannelData)
-            for (ch, samples) in chunk.enumerated() {
-                for (i, sample) in samples.enumerated() { data[ch][i] = sample }
-            }
-            detector.consume(buffer)
-        }
+    private func detect(_ chunks: [[[Float]]]) throws -> StretchReport {
+        var detector = ClipDetector(channels: chunks.first?.count ?? 1, sampleRate: rate)
+        for buffer in try TestAudio.buffers(chunks, sampleRate: rate) { detector.consume(buffer) }
         return detector.finish()
     }
 
-    private func write16BitWAV(at url: URL, seconds: Double, sampleRate: Double = 48_000, signal: (Double) -> Float) throws {
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsNonInterleaved: false,
-        ]
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-        let frames = AVAudioFrameCount(seconds * sampleRate)
-        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames))
-        buffer.frameLength = frames
-        let data = try XCTUnwrap(buffer.floatChannelData)
-        for i in 0..<Int(frames) {
-            // Clamped here, as a converter does: what is past full scale is
-            // held at it.
-            data[0][i] = min(1, max(-1, signal(Double(i) / sampleRate)))
-        }
-        try file.write(from: buffer)
+    private func write16BitWAV(at url: URL, seconds: Double, signal: (Double) -> Float) throws {
+        try TestAudio.write16BitWAV(at: url, seconds: seconds, signal: signal)
     }
 }

@@ -438,6 +438,7 @@
   <a href="#true-peak">True Peak &amp; Oversampling</a>
   <a href="#noise-floor">Noise Floor Estimation</a>
   <a href="#clipping">Clipping Detection</a>
+  <a href="#dropouts">Dropouts and Silence</a>
   <a href="#phase-rotation">Phase Rotation</a>
   <a href="#dynamic-leveling">Dynamic Leveling</a>
   <a class="section-head" href="#">Design Decisions</a>
@@ -730,6 +731,19 @@
     <p>An output cannot show its source's clipping by the same rule. Every output ends at a ceiling below full scale (WaxOn's fixed −1.0, WaxOff's true-peak limiter), so an output's own count is almost always none. The flat tops are still in its audio, a few decibels lower. The stats strip therefore shows the source's figure for an output that has none of its own, marked (src), and for an output made from one channel of the source, that channel's figure alone. Repair belongs before processing, in a de-clip tool such as iZotope RX: rebuilding a waveform that is missing its tops means guessing at them, and WaxOn and WaxOff only measure.</p>
   </section>
 
+  <!-- Dropouts and Silence -->
+  <section id="dropouts">
+    <h2>Dropouts and Silence</h2>
+    <p>The same analysis pass looks for two more things, both only marked, never repaired or trimmed.</p>
+
+    <h3>Dropouts</h3>
+    <p>A recorder that misses a buffer, a USB interface that underruns, or a card write that fails leaves a run of zeros in the middle of the audio, often a few milliseconds long. One bucket of the waveform spans several milliseconds even of a short file, so the gap is invisible there, but it is heard as a click or a hole in a word. The analyzer calls a sample digital silence when its magnitude is below 2<sup>−20</sup> of full scale, about −120 dBFS: under the noise of any microphone and preamp and of a 24-bit converter, and in a 16-bit file nothing but an exact zero. A dropout is a run of such samples at least 1 ms long whose 0.5 ms of audio on each side peaks at −50 dBFS or more. Shorter runs are a waveform passing through zero, or the lowest bit of a quiet 16-bit file.</p>
+    <p>The edge test is what keeps out silence made on purpose. A fade, or a noise gate's release, approaches the silence it ends in, so its last half millisecond is far below −50 dBFS; digital silence at the start or end of a file has audio on one side only. A dropout cuts sound off wherever the waveform happens to be. A gate that closes with no release cuts the same way and counts, which is fair, since it clicks the same way. The rule does miss a dropout in room tone quieter than −50 dBFS, which is also the hardest kind to hear. As with clipping, dropouts within 0.5 s of each other are one place, and an output shows its source's: the high-pass filter rings into a gap for some milliseconds after its edge, so a short dropout in an output no longer reads as digital silence while still being heard.</p>
+
+    <h3>Silence</h3>
+    <p>Silence is measured on the BS.1770 momentary loudness the pass already computes: a 400 ms block every 100 ms, K-weighted and summed over channels. A block is silent when it is more than 30 LU below the file's integrated loudness, or below −60 LUFS whatever that is; the second rule keeps the pauses of a quiet raw recording, whose room tone can sit less than 30 LU under its speech. Integrated loudness is gated, so silence itself does not pull it down. A run of silent blocks that spans 2 s or more is marked, from the start of its first block to the end of its last. Because the measure sums the channels, a file with one voice on each channel is silent only where neither voice talks; a double-ender track holding one voice is silent wherever its speaker listens.</p>
+  </section>
+
   <!-- Phase Rotation -->
   <section id="phase-rotation">
     <h2>Phase Rotation and Crest Factor</h2>
@@ -1012,7 +1026,7 @@
     <p>The file stats panel (RMS, Peak, Crest, LUFS, LOUDEST, FLOOR) and the FFmpeg processing pipeline both implement ITU-R BS.1770 concepts, but they are separate code paths and are not guaranteed to match exactly.</p>
 
     <h3>Stats Panel: Native Analyzer</h3>
-    <p>When you drop a file into WaxOn or WaxOff, the app analyzes it with an in-process Swift implementation (<code>AudioAnalyzer</code>): K-weighting coefficients computed via the bilinear transform at the file's sample rate, 400 ms / 75%-overlap gating for LUFS, and the 10th-percentile noise-floor estimate described in <a href="#noise-floor">Noise Floor Estimation</a>, and the clipped runs described in <a href="#clipping">Clipping Detection</a>. This runs once at load time and costs no extra FFmpeg passes. The analyzer and the waveform view are vectorized with Accelerate/vDSP, and both are fed from a single decode: the stats and waveform of a source file at load, and of a rendered file after processing. The same pass gives the short-term loudness behind the LOUDEST stat and the waveform colours; see <a href="#short-term">Short-Term Loudness and the Waveform Colours</a>.</p>
+    <p>When you drop a file into WaxOn or WaxOff, the app analyzes it with an in-process Swift implementation (<code>AudioAnalyzer</code>): K-weighting coefficients computed via the bilinear transform at the file's sample rate, 400 ms / 75%-overlap gating for LUFS, and the 10th-percentile noise-floor estimate described in <a href="#noise-floor">Noise Floor Estimation</a>, the clipped runs described in <a href="#clipping">Clipping Detection</a>, and the dropouts and silences described in <a href="#dropouts">Dropouts and Silence</a>. This runs once at load time and costs no extra FFmpeg passes. The analyzer and the waveform view are vectorized with Accelerate/vDSP, and both are fed from a single decode: the stats and waveform of a source file at load, and of a rendered file after processing. The same pass gives the short-term loudness behind the LOUDEST stat and the waveform colours; see <a href="#short-term">Short-Term Loudness and the Waveform Colours</a>.</p>
     <p>The RMS stat uses a <strong>mono fold-down</strong> before squaring: each stereo frame is summed to (L+R)/2 before the RMS accumulation. For correlated material (mono or near-mono sources) this closely tracks per-channel power, but for wide or decorrelated stereo the fold-down under-reads true RMS by up to 3 dB, and for out-of-phase material it collapses toward −∞. Because Peak is the per-channel maximum (not a fold-down), Crest (Peak − RMS) reads higher than expected on wide mixes and substantially higher on phase-problematic sources. This is a known characteristic of the stat, not a measurement error.</p>
 
     <h3>Processing: FFmpeg's Measurements</h3>
