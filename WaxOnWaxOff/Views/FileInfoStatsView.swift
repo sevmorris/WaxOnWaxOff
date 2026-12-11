@@ -17,6 +17,9 @@ struct FileInfoStatsView: View {
     /// Plays from a time, so a click on LOUDEST plays the loudest stretch and
     /// a click on CLIPPED plays the first clipped one.
     var onPlay: ((TimeInterval) -> Void)? = nil
+    /// Zooms the waveform to a stretch, so a click on CLIPPED or DROPOUTS
+    /// shows the first one as well as playing it.
+    var onReveal: ((ClosedRange<TimeInterval>) -> Void)? = nil
 
     private var output: OutputFile? { file.selectedOutput }
     private var showingOutput: Bool { output?.stats != nil || output?.fileInfo != nil }
@@ -87,9 +90,12 @@ struct FileInfoStatsView: View {
                 let block = statBlock(label, "\(report.stretches.count) @ " + ClockTime.string(first),
                                       valueColor: .meterCritical,
                                       help: Self.clippingHelp(fromSource: fromSource)
-                                        + (onPlay == nil ? "" : " Click to play the first."))
+                                        + (onPlay == nil ? "" : " Click to play the first" + (onReveal == nil ? "." : " and zoom in on it.")))
                 if let onPlay {
-                    Button { onPlay(first) } label: { block }
+                    Button {
+                        onPlay(first)
+                        onReveal?(report.stretches[0].start...report.stretches[0].end)
+                    } label: { block }
                         .buttonStyle(.plain)
                         .accessibilityHint("Plays the first clipped stretch")
                 } else {
@@ -142,11 +148,16 @@ struct FileInfoStatsView: View {
             let block = statBlock(label, "\(choice.report.stretches.count) @ " + ClockTime.string(first),
                                   valueColor: .meterCritical,
                                   help: Self.dropoutsHelp(fromSource: choice.fromSource)
-                                    + (onPlay == nil ? "" : " Click to play from a second before the first."))
+                                    + (onPlay == nil ? "" : " Click to play from a second before the first" + (onReveal == nil ? "." : " and zoom in on it.")))
             if let onPlay {
                 // A second early: a gap at the very start of playback is lost
-                // in playback starting.
-                Button { onPlay(max(0, first - 1)) } label: { block }
+                // in playback starting. The zoom stays on the gap, and the
+                // view waits for the playhead to reach it.
+                let gap = choice.report.stretches[0]
+                Button {
+                    onPlay(max(0, first - 1))
+                    onReveal?(gap.start...gap.end)
+                } label: { block }
                     .buttonStyle(.plain)
                     .accessibilityHint("Plays from just before the first dropout")
             } else {

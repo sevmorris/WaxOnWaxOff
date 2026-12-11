@@ -9,6 +9,8 @@ struct ContentView: View {
     @State private var showConsole = false
     @State private var showSettings = true
     @State private var isDropTargeted = false
+    /// The stretch of the selected file the waveform shows.
+    @State private var viewport = WaveformViewport()
 
     private var selectedFile: FileItem? {
         guard viewModel.selectedFileIDs.count == 1,
@@ -55,6 +57,11 @@ struct ContentView: View {
         .onChange(of: showConsole) { _, shown in
             if shown { playback.pause() }
         }
+        // Another file shows whole. Its source and its outputs share a
+        // timeline, so switching between them keeps the zoom.
+        .onChange(of: selectedFile?.id) { _, _ in
+            viewport.reset()
+        }
         .playbackKeys(
             playback,
             toggleSource: selectedFile.flatMap { file in
@@ -74,6 +81,7 @@ struct ContentView: View {
         .focusedSceneValue(\.addFiles, AddFilesAction(mode: .waxOn) { urls in
             viewModel.addFiles(urls)
         })
+        .focusedSceneValue(\.waveformZoom, selectedFile == nil || showConsole ? nil : viewport.menuAction(mode: .waxOn, playback: playback))
         .alert("Error", isPresented: alertBinding) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -237,13 +245,19 @@ struct ContentView: View {
                         failed: file.status.isError,
                         playback: playback,
                         loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart,
-                        findings: WaveformFindings(file.selectedOutput?.stats ?? file.stats)
+                        findings: WaveformFindings(file.selectedOutput?.stats ?? file.stats),
+                        viewport: viewport,
+                        url: file.selectedOutput?.url ?? file.url
                     )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.black.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                    FileInfoStatsView(file: file, onPlay: { playback.play(from: $0) })
+                    FileInfoStatsView(
+                        file: file,
+                        onPlay: { playback.play(from: $0) },
+                        onReveal: { viewport.reveal($0) }
+                    )
                 }
                 .padding()
             } else {

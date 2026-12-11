@@ -57,9 +57,12 @@ struct HelpView: View {
                     definition("Click the waveform", "Moves playback to that point.")
                     definition("← and →", "Moves playback back or forward 5 seconds.")
                     definition("▼ or LOUDEST", "Plays from the loudest 3 seconds of the file.")
-                    definition("CLIPPED", "Plays from the first place where the file clips. Red bars on the edges of the waveform mark each place, and a red waveform icon in the file list marks the file.")
-                    definition("DROPOUTS", "Plays from 1 second before the first place where the audio falls to digital silence in the middle of sound. Red lines through the waveform mark each place. The stat shows only when the app finds dropouts.")
+                    definition("CLIPPED", "Zooms in on the first place where the file clips, and plays from it. Red bars on the edges of the waveform mark each place, and a red waveform icon in the file list marks the file.")
+                    definition("DROPOUTS", "Zooms in on the first place where the audio falls to digital silence in the middle of sound, and plays from 1 second before it. Red lines through the waveform mark each place. The stat shows only when the app finds dropouts.")
                     definition("S", "After processing, changes between the source and the output. Playback continues at the same point. You can also click SOURCE or an output tag.")
+                    definition("Pinch, or ⌘ and scroll", "Zooms the waveform in or out at the pointer. At the closest zoom you can see each sample.")
+                    definition("⌘=, ⌘− and ⌘0", "Zoom In, Zoom Out and Show Whole File, in the View menu.")
+                    definition("Swipe, or the scroll wheel", "When zoomed, moves along the file. You can also drag the box in the small view of the file below the waveform.")
                     text("""
                     Match Loudness plays the louder file at the level of the quieter file. \
                     Then you hear what the processing did, not a change in level. It never \

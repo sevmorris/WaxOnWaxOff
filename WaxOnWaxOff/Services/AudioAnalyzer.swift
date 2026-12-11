@@ -201,6 +201,11 @@ enum AudioAnalyzer {
                 targetSamples: targetSamples,
                 chunkCapacity: Int(chunkSize)
             )
+            var detail = WaveformDetailBuilder(
+                totalFrames: Int(frameCount),
+                channels: Int(format.channelCount),
+                sampleRate: format.sampleRate
+            )
 
             file.framePosition = 0
             while file.framePosition < frameCount {
@@ -214,10 +219,12 @@ enum AudioAnalyzer {
                 if buffer.frameLength == 0 { break }
                 try analysis.consume(buffer)
                 try waveform.consume(buffer)
+                try detail.consume(buffer)
             }
 
             let stats = try analysis.finish()
             var wave = waveform.finish()
+            wave.detail = detail.finish()
             wave.loudness = ShortTermLoudness.map(
                 series: analysis.shortTerm,
                 hopFrames: analysis.hopFrames,

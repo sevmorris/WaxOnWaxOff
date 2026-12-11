@@ -4,8 +4,21 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Added**
+- **Zoom the waveform.** Pinch on the trackpad, or hold ⌘ and scroll, to zoom in or out at the pointer; a two-finger double-tap zooms in, or shows the whole file again. The View menu has **Zoom In** (⌘=), **Zoom Out** (⌘−) and **Show Whole File** (⌘0), which zoom at the playhead when it is in view. At the closest zoom 10 ms fills the waveform and each sample shows, so the flat top of a clipped wave or the gap of a dropout is there to see. A two-finger swipe or a mouse's scroll wheel moves along the file. Both modes have it.
+- **A time ruler and a small view of the whole file** show under a zoomed waveform. A box in the small view marks what the waveform shows: drag it, or click elsewhere in the small view, to move. The hover readout gives the time to the precision of the zoom, down to milliseconds.
+- **The view follows playback**, turning a page when the playhead passes the right edge. Moving the view by hand during playback stops the following until the playhead is back in view.
+- **Click CLIPPED or DROPOUTS to zoom in on the first place** as it plays. For a dropout, which plays from a second before, the view stays on the dropout until playback reaches it.
+
 **Changed**
 - **LAME 4.1.** The MP3 encoder in the bundled FFmpeg moves up from LAME 4.0. WAV output is unchanged: in a comparison of the two builds over 17 test files, every stage of both chains came out bit-identical. MP3 exports change, as LAME 4.1 intends: at a constant bitrate it no longer strengthens its noise shaping. On speech an MP3's loudness and true peak are the same as before, within 0.01 LU and 0.06 dB. On white noise, a harsher signal than any recording, the MP3 comes out 0.6 LU louder and its true peak 2.8 dB higher. The build is otherwise the same FFmpeg 9.0.3, now recipe revision r6 (`ffmpeg-deps-9.0.3-audio-arm64-r6`).
+- The waveform keeps the sign of the audio: it draws each channel's lowest and highest sample, where it used to draw the peak magnitude mirrored about the centre line, so it shows which rail a clipped stretch sits on. The red bars, red lines and grey bands stay on what they mark at any zoom; zoomed in until a dropout is wider than a few points, it shows as a red line on each side of the gap with a pale red between them.
+
+**Documentation**
+- The manual has a Zoom section in the Waveform Panel, and its clipping and dropout paragraphs say a click zooms in. The theory page explains the detail the waveform draws, its coarser levels, reading samples from the file at the closest zoom, and how following works. The in-app Help and the README list the gestures and keys.
+
+**Developer**
+- `WaveformDetail` (`WaveformDetail.swift`) is a min/max pyramid kept by the analysis pass: each channel's lowest and highest sample of every 512 frames (wider for files over about 1M bins), as `Int16`, with levels each half the one below down to 256 bins. `columns(channel:start:end:count:)` reads the coarsest level with a bin per column. `WaveformData.detail` carries it. Closer than a bin, `WaveformSamples` reads the stretch in view, and half as much again on each side, from the file. `WaveformViewport` holds the visible window in seconds, so the source and its output share it, and does the zoom, pan, reveal and follow arithmetic; each mode's root view owns one and resets it when the selection changes. `WaveformZoom.swift` holds the ruler, the overview strip, the scroll and magnify monitor (scoped to the waveform's window and bounds), and the menu commands' `FocusedValue`. `WaveformZoomTests` covers the pyramid, chunk-size independence, the analyzer, sample reads, the viewport and the ruler.
 
 ## [2.20.0] — 2026-12-10
 
