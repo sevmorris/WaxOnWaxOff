@@ -60,6 +60,16 @@ final class ContentViewModel {
         fileQueue.selectOutput(id: id, index: index)
     }
 
+    /// Shows a completed row's source in place of its output.
+    func showSource(id: UUID) {
+        fileQueue.showSource(id: id)
+    }
+
+    /// Switches a completed row between its source and its output.
+    func toggleSource(id: UUID) {
+        fileQueue.toggleSource(id: id)
+    }
+
     /// Whether the file list can be edited.
     ///
     /// A batch works from a snapshot taken at Process, so removing rows mid-run
@@ -258,7 +268,16 @@ final class ContentViewModel {
                             self.files[index].status = .processed(outputURLs: result.outputs)
                             // Attaches every output the job wrote; stats and the
                             // output waveform come from a single shared decode.
-                            self.fileQueue.attachOutputs(id: id, urls: result.outputs)
+                            // Each output also records the source channel it was
+                            // made from, so playback compares it with that channel.
+                            self.fileQueue.attachOutputs(
+                                id: id,
+                                urls: result.outputs,
+                                sourceChannels: currentSettings.sourceChannels(
+                                    outputCount: result.outputs.count,
+                                    inputChannelCount: self.files[index].fileInfo?.channelCount
+                                )
+                            )
                         }
                     },
                     onFileFailed: { [weak self] failure in

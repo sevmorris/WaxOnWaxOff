@@ -4,6 +4,23 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+The waveform plays, and after processing it switches between the source and the output at the same moment, at matched loudness.
+
+**Added**
+- **Play a file from the waveform.** A row above the waveform holds a play button and the time. **Space** plays and pauses, a click on the waveform moves the playhead there, and **←** and **→** move five seconds back or forward. A line on the waveform shows the position. Both modes have it.
+- **Click the ▼ or the LOUDEST stat to play the loudest stretch**, the place to check a compressor.
+- **Compare the source and the output at the same moment.** After processing, a **SOURCE** tag comes first in the playback row, before **OUTPUT** (or **L** and **R**, or **WAV** and **MP3**). Click it, or press **S**, to switch between the source and the output you selected last: playback carries on from the same position, and the waveform, the stats and the format line follow. When the output is one channel of the source, as WaxOn's Mono and Split L/R make, SOURCE plays that channel alone, in both speakers, and the row says which.
+- **Match Loudness**, on by default, turns the louder of the two down to the quieter one's integrated loudness, so switching compares the processing rather than the level. It never turns anything up. Its caption says which side it turned down and by how much, such as `source −13.6 dB`. The setting is kept between launches.
+
+**Documentation**
+- The manual describes playback, the keys, the SOURCE tag and Match Loudness in the Waveform Panel section, and has a tip on hearing what the processing did. The theory page explains how the two files are matched: by what reaches the listener, which counts a mono file in both speakers 3 dB above its LUFS, and by the one channel an output was made from. The in-app Help and the README list the keys.
+
+**Developer**
+- `PlaybackController` plays the selected file through one `AVAudioEngine` with two player nodes, the source and the output, started at the same host time; switching sides ramps their volumes, so the two never drift. `PlaybackStream` reads a file from disk in half-second chunks and hands the mixer stereo: stereo as it is, mono or one extracted channel as dual mono, more than two channels as their average. `PlaybackPair` says what each side plays and how loud it is heard, and `LoudnessMatch` turns that into gains. An engine configuration change, such as unplugged headphones, stops playback.
+- `AudioStats.channelLUFS` holds each channel's own gated loudness for files of two or more channels, from the same pass as the integrated figure. `OutputFile.sourceChannel` records which source channel an output was made from (`WaxOnSettings.sourceChannels`), and `FileItem.showingSource` shows the source of a processed file, through `selectedOutput`, so the waveform, the stats and the format line need no change of their own.
+- The keys are `onKeyPress` handlers on each mode's root view rather than keyboard shortcuts, so a focused rotary knob keeps its arrows and Full Keyboard Access keeps Space. The file list's outline view takes ← and → in its own `keyDown` before SwiftUI sees them, so a local event monitor, scoped to its window and active only while a table there is first responder, takes them first. A key press's modifiers always include the function and numeric-pad flags for an arrow key, so the handlers test for ⌘, ⌥, ⌃ and ⇧ rather than for none.
+- `PlaybackTests` covers the loudness math, the source channel, the source toggle and the analyzer's per-channel loudness, and renders the streams offline through `AVAudioEngine`'s manual rendering mode, so it needs no audio device.
+
 ## [2.19.0] — 2026-12-04
 
 The bar across the bottom now draws the signal chain, stage by stage, and the rest of the window is tidied around it.

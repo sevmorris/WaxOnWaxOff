@@ -48,6 +48,24 @@ struct HelpView: View {
                     """)
                 }
 
+                section("Playback") {
+                    text("""
+                    Select a file to play it. The play button and the time are above the \
+                    waveform.
+                    """)
+                    definition("Space", "Starts or stops playback.")
+                    definition("Click the waveform", "Moves playback to that point.")
+                    definition("← and →", "Moves playback back or forward 5 seconds.")
+                    definition("▼ or LOUDEST", "Plays from the loudest 3 seconds of the file.")
+                    definition("S", "After processing, changes between the source and the output. Playback continues at the same point. You can also click SOURCE or an output tag.")
+                    text("""
+                    Match Loudness plays the louder file at the level of the quieter file. \
+                    Then you hear what the processing did, not a change in level. It never \
+                    makes a file louder. If the output is one channel of the source, SOURCE \
+                    plays only that channel.
+                    """)
+                }
+
                 dividerRow
 
                 section("WaxOn — Raw Recording Prep") {

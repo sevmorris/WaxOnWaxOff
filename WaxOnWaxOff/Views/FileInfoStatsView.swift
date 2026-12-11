@@ -13,6 +13,8 @@ struct FileInfoStatsView: View {
     /// When false (WaxOff), the FLOOR stat is still shown but never warning/critical-
     /// colored — the high-noise-floor heuristic targets raw speech, not finished mixes.
     var applyFloorWarnings: Bool = true
+    /// Plays from a time, so a click on LOUDEST plays the loudest stretch.
+    var onPlayLoudest: ((TimeInterval) -> Void)? = nil
 
     private var output: OutputFile? { file.selectedOutput }
     private var showingOutput: Bool { output?.stats != nil || output?.fileInfo != nil }
@@ -35,8 +37,16 @@ struct FileInfoStatsView: View {
                             ? "Integrated loudness (ITU-R BS.1770) of the processed file."
                             : "Integrated loudness of the source file before WaxOn/WaxOff processing.")
                 if let loudest = stats?.loudestShortTerm, let start = stats?.loudestShortTermStart {
-                    statBlock("LOUDEST", String(format: "%.1f @ ", loudest) + ClockTime.string(start),
-                              help: "The loudest 3 seconds: short-term loudness (LUFS, EBU R128) and where that stretch starts. ▼ on the waveform marks it — a good spot to check a compressor.")
+                    let block = statBlock("LOUDEST", String(format: "%.1f @ ", loudest) + ClockTime.string(start),
+                              help: "The loudest 3 seconds: short-term loudness (LUFS, EBU R128) and where that stretch starts. ▼ on the waveform marks it — a good spot to check a compressor."
+                                + (onPlayLoudest == nil ? "" : " Click to play it."))
+                    if let onPlayLoudest {
+                        Button { onPlayLoudest(start) } label: { block }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Plays the loudest stretch")
+                    } else {
+                        block
+                    }
                 }
                 if let nf = stats?.noiseFloor {
                     statBlock("FLOOR", String(format: "%.1f dBFS", nf),

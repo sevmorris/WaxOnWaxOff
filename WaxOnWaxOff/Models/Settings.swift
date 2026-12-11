@@ -81,3 +81,23 @@ extension WaxOnSettings {
         )
     }
 }
+
+extension WaxOnSettings {
+    /// The source channel each output of a job was made from alone, in the
+    /// order `AudioProcessor` writes them, nil for an output made from every
+    /// channel. Only a two-channel source is ever split or picked from: a mono
+    /// source passes through, and a source with more channels is downmixed,
+    /// whatever Channels and Source Channel say.
+    func sourceChannels(outputCount: Int, inputChannelCount: Int?) -> [Int?] {
+        let none = [Int?](repeating: nil, count: outputCount)
+        guard inputChannelCount == 2 else { return none }
+        switch outputChannels {
+        case .stereo:
+            return none
+        case .mono:
+            return outputCount == 1 ? [channel == .left ? 0 : 1] : none
+        case .splitLR:
+            return outputCount == 2 ? [0, 1] : none
+        }
+    }
+}

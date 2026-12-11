@@ -197,13 +197,23 @@ final class FileQueueCoordinator {
     /// the one the detail pane will show. Only that first output is analyzed
     /// here — the others are measured on demand in `selectOutput` so a split
     /// render doesn't pay for a decode the user may never look at.
-    func attachOutputs(id: UUID, urls: [URL]) {
+    ///
+    /// `sourceChannels` names, per output, the source channel it was made from
+    /// alone (see `OutputFile.sourceChannel`); missing entries are nil.
+    func attachOutputs(id: UUID, urls: [URL], sourceChannels: [Int?] = []) {
         guard let idx = files.firstIndex(where: { $0.id == id }) else { return }
         outputAnalysisTasks[id]?.forEach { $0.cancel() }
         outputAnalysisTasks.removeValue(forKey: id)
         let labels = OutputFile.labels(for: urls)
-        files[idx].outputs = zip(urls, labels).map { OutputFile(url: $0, label: $1) }
+        files[idx].outputs = urls.indices.map { i in
+            OutputFile(
+                url: urls[i],
+                label: labels[i],
+                sourceChannel: sourceChannels.indices.contains(i) ? sourceChannels[i] : nil
+            )
+        }
         files[idx].selectedOutputIndex = 0
+        files[idx].showingSource = false
         analyzeOutput(id: id, index: 0)
     }
 
@@ -213,7 +223,27 @@ final class FileQueueCoordinator {
         guard let idx = files.firstIndex(where: { $0.id == id }),
               files[idx].outputs.indices.contains(index) else { return }
         files[idx].selectedOutputIndex = index
+        files[idx].showingSource = false
         analyzeOutput(id: id, index: index)
+    }
+
+    /// Shows the source file of a completed row in place of its output.
+    func showSource(id: UUID) {
+        guard let idx = files.firstIndex(where: { $0.id == id }),
+              !files[idx].outputs.isEmpty else { return }
+        files[idx].showingSource = true
+    }
+
+    /// Switches a completed row between its source and the output it is
+    /// compared with.
+    func toggleSource(id: UUID) {
+        guard let idx = files.firstIndex(where: { $0.id == id }),
+              !files[idx].outputs.isEmpty else { return }
+        if files[idx].showingSource {
+            selectOutput(id: id, index: files[idx].selectedOutputIndex)
+        } else {
+            files[idx].showingSource = true
+        }
     }
 
     /// Stats, waveform, and file info for one rendered output. Stats and

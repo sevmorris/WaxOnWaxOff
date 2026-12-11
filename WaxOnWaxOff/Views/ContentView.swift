@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) var appState
     var viewModel: ContentViewModel
+    /// The window's player, shared with the other mode.
+    let playback: PlaybackController
     @State private var fileListWidth: CGFloat = 250
     @State private var showConsole = false
     @State private var showSettings = true
@@ -44,6 +46,21 @@ struct ContentView: View {
             WaxOnControlBar(viewModel: viewModel)
         }
         .frame(minWidth: 1092, minHeight: 624)
+        // Playback follows the detail pane: the file shown, and its source or
+        // output. The Console covers the pane, and the play button with it,
+        // so it pauses playback rather than leave it running out of reach.
+        .onChange(of: selectedFile.map(PlaybackPair.make), initial: true) { _, pair in
+            playback.load(pair)
+        }
+        .onChange(of: showConsole) { _, shown in
+            if shown { playback.pause() }
+        }
+        .playbackKeys(
+            playback,
+            toggleSource: selectedFile.flatMap { file in
+                file.outputs.isEmpty || showConsole ? nil : { viewModel.toggleSource(id: file.id) }
+            }
+        )
         .dropDestination(for: URL.self) { urls, _ in
             viewModel.addFiles(urls)
             return !urls.isEmpty
@@ -207,21 +224,25 @@ struct ContentView: View {
                         FileFormatLine(file: file)
                     }
 
-                    if file.outputs.count > 1 {
-                        OutputSwitcher(outputs: file.outputs, selectedIndex: file.selectedOutputIndex) {
-                            viewModel.selectOutput(id: file.id, index: $0)
-                        }
-                    }
+                    PlaybackBar(
+                        file: file,
+                        playback: playback,
+                        selectOutput: { viewModel.selectOutput(id: file.id, index: $0) },
+                        showSource: { viewModel.showSource(id: file.id) },
+                        toggleSource: { viewModel.toggleSource(id: file.id) }
+                    )
 
                     WaveformView(
                         waveformData: file.selectedOutput?.waveform ?? file.waveform,
-                        failed: file.status.isError
+                        failed: file.status.isError,
+                        playback: playback,
+                        loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart
                     )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.black.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                    FileInfoStatsView(file: file)
+                    FileInfoStatsView(file: file, onPlayLoudest: { playback.play(from: $0) })
                 }
                 .padding()
             } else {
@@ -261,6 +282,6 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView(viewModel: ContentViewModel())
+    ContentView(viewModel: ContentViewModel(), playback: PlaybackController())
         .environment(AppState())
 }
