@@ -4,6 +4,8 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.22.0] — 2026-12-11
+
 The waveform panel can show a spectrogram, which zooms, plays and compares the source and the output as the waveform does.
 
 **Added**
@@ -15,6 +17,7 @@ The waveform panel can show a spectrogram, which zooms, plays and compares the s
 
 **Developer**
 - `Spectrogram` (`Spectrogram.swift`) is kept by the analysis pass, from the same stream of samples as the stats and the waveform. `SpectrogramBuilder` feeds `SpectrogramAnalyzer` (vDSP's `fft_zrip` with a denormalised Hann window, power scaled so a sine on a bin reads its peak level), averages each column's segments with `SpectrogramColumnSum`, reduces them to `SpectrogramBands` and stores the levels as `UInt8`, column-major, for at most two channels (L and R of a file with more). `WaveformData.spectrogram` carries it. A 2-hour stereo file at 48 kHz costs 2.1 MB and about 0.7 s of analysis. `SpectrogramStretch.compute` reads a stretch from the file in 32,768-frame chunks, off the main actor and cancellable, and matches the stored columns exactly on their grid. `SpectrogramView.swift` holds the lanes, the image cache, the inferno-in-OKLab colour table, the frequency scale, the legend, the readout and the rules for when to read a stretch; `WaveformDisplay` is the View menu's choice, kept as `waveformDisplay` in `UserDefaults.app`. The two files need only `WaveformViewport`'s `TimeWindow` and `ProcessingError.analysisError`, which ClipHack has too, so it can copy them. `SpectrogramTests` covers a tone's level on and between bins, the bands, the channels, chunk-size independence, the column cap, a stretch against the stored columns, cancellation, the request rules, the colours, the image's orientation and the readout.
+- `release.sh` checks, before the version bump, each commit and the push, that HEAD is still on main where the release started, and names the files of each commit it makes, so another session switching branches or staging a change in the clone during a release can no longer send its work to main. `build-ffmpeg.sh` and `parity-corpus-gen.sh` pass shellcheck 0.12: no `grep -q` or `awk '…; exit'` ends a pipe, where under `pipefail` it could fail a pipeline that had matched.
 
 ## [2.21.0] — 2026-12-10
 
