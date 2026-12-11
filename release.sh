@@ -96,7 +96,7 @@ cleanup() {
         git -C "${PROJECT_DIR:-.}" checkout -- "${PROJECT:-}/project.pbxproj" 2>/dev/null || true
     fi
     # Same reasoning for the docs rewrite, one window later. These three paths
-    # are exactly the ones the `git add` below stages, so a failure between the
+    # are exactly the ones the docs commit below names, so a failure between the
     # first sed and that commit restores the same set it would have committed.
     if (( ${DOCS_ACTIVE:-0} )); then
         git -C "${PROJECT_DIR:-.}" checkout -- \
@@ -181,8 +181,8 @@ fi
 ok "Working tree clean"
 
 # Resolve the tracked remote/branch. Fall back to `origin` + current branch
-# when no upstream is configured; `-u` sets it on first push so subsequent
-# runs resolve cleanly.
+# when no upstream is configured; the push step sets it on the first release,
+# so subsequent runs resolve cleanly.
 if UPSTREAM=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null); then
     REMOTE="${UPSTREAM%%/*}"
     BRANCH="${UPSTREAM#*/}"
@@ -202,6 +202,67 @@ if [[ "$CURRENT_BRANCH" != "main" || "$BRANCH" != "main" ]]; then
     fail "Releases are cut from main only — HEAD is on '${CURRENT_BRANCH:-a detached HEAD}' and would push to $REMOTE/$BRANCH. Switch to main and re-run"
 fi
 ok "Releasing from main"
+
+# ── HEAD guard ────────────────────────────────────────────────────────────────
+# The check above asks about the branch once, and nothing below used to ask
+# again: the release's commits went onto whatever was checked out when they ran,
+# and the push sent that HEAD to $BRANCH. On 2026-12-10, while ClipHack 1.34.6
+# was notarizing, another session ran `git switch -c` in the same clone. The
+# release commits went onto the new branch, and its HEAD was pushed to main with
+# the tag. That branch had no commits of its own, so main got exactly the two
+# release commits; had it carried any work, the work would have gone to main.
+#
+# So the starting commit is recorded here, and assert_head_unmoved runs before
+# the version bump, before each commit this script makes, and before the tag and
+# push. It stops unless HEAD is still on $BRANCH, at the starting commit plus the
+# commits this script made and nothing else. The tag and the push then name that
+# commit by its SHA rather than HEAD, so a change after the last check cannot be
+# published either. A stop here is an ordinary `fail`, so the EXIT trap still
+# puts back any version or docs change not yet committed.
+#
+# Each commit also names its files (`git commit -m … -- <paths>`) and stages
+# nothing first. A bare `git commit` takes the whole index, so a change someone
+# else had staged in the meantime would have gone out inside a release commit
+# and on to main. Named paths leave it staged, and still theirs. A failed commit
+# then leaves the index untouched too, which the EXIT trap needs: its
+# `git checkout --` restores from the index, so after a `git add` and a failed
+# commit it put back the staged bump rather than the committed file.
+RELEASE_START=$(git rev-parse HEAD)
+RELEASE_HEAD=$RELEASE_START   # the last commit this script made, until then the start
+RELEASE_COMMITS=0             # how many commits this script has made
+assert_head_unmoved() {
+    local on head count base on_name moved
+    on=$(git symbolic-ref --quiet HEAD 2>/dev/null) || on=""
+    head=$(git rev-parse --verify --quiet HEAD 2>/dev/null) || head=""
+    count=$(git rev-list --count "${RELEASE_START}..HEAD" 2>/dev/null) || count=""
+    base=$(git rev-parse --verify --quiet "HEAD~${RELEASE_COMMITS}" 2>/dev/null) || base=""
+    on_name="branch ${on#refs/heads/}"
+    [[ -n "$on" ]] || on_name="a detached HEAD"
+    if [[ "$on" != "refs/heads/$BRANCH" ]]; then
+        moved="HEAD left $BRANCH: it is on $on_name now"
+    elif [[ "$head" == "$RELEASE_HEAD" && "$count" == "$RELEASE_COMMITS" && "$base" == "$RELEASE_START" ]]; then
+        return 0
+    elif ! git merge-base --is-ancestor "$RELEASE_START" HEAD 2>/dev/null; then
+        moved="$BRANCH was reset or rewritten: it no longer contains the commit this release started from"
+    elif (( ${count:-0} > RELEASE_COMMITS )); then
+        moved="$BRANCH gained $(( ${count:-0} - RELEASE_COMMITS )) commit(s) this release did not make"
+    else
+        moved="$BRANCH was rewritten: it is not at the last commit this release made"
+    fi
+    echo "      started at:  $RELEASE_START on $BRANCH" >&2
+    echo "      expected:    $RELEASE_HEAD, after $RELEASE_COMMITS commit(s) of this release's own" >&2
+    echo "      found:       ${head:-no commit} on $on_name" >&2
+    if (( RELEASE_COMMITS )); then
+        echo "      This release's own commits, up to ${RELEASE_HEAD[1,12]}, are local and unpushed; drop them before re-running." >&2
+    fi
+    fail "$moved, so this release will not $1. Something else is using this clone; nothing has been pushed. Re-run once the clone is settled"
+}
+# Run straight after each commit this script makes, so the next check expects it.
+record_release_commit() {
+    RELEASE_COMMITS=$(( RELEASE_COMMITS + 1 ))
+    RELEASE_HEAD=$(git rev-parse HEAD)
+}
+ok "Starting from $RELEASE_START"
 
 # The remote's tags are the record, not this clone's. A clone that has not seen
 # a release — made on another Mac, or one whose tag push failed — passes a
@@ -387,6 +448,9 @@ fi
 
 # ── Version bump ──────────────────────────────────────────────────────────────
 step "Bumping version to $VERSION"
+# The last moment a moved HEAD costs nothing: what is built below is what CI and
+# the tests saw. The HEAD guard in preflight says why.
+assert_head_unmoved "bump the version"
 # project.pbxproj carries MARKETING_VERSION once per build configuration. Taking
 # head -1 is only safe if they all agree — otherwise the bump reads one value,
 # rewrites only the configurations that happen to match it, and ships a build
@@ -583,23 +647,23 @@ ok "DMG contains $DMG_VERSION, with its installer window layout"
 # Deferred until here so a notarization failure never strands a version-bump
 # commit on the branch. Notarization succeeded above, so it is safe to commit.
 step "Committing version and build number bump"
+assert_head_unmoved "commit the version bump"
 if [[ -n "$(git status --short -- "$PROJECT/project.pbxproj")" ]]; then
-    git add "$PROJECT/project.pbxproj"
-    git commit -m "Bump version to $VERSION"
+    git commit -m "Bump version to $VERSION" -- "$PROJECT/project.pbxproj"
+    record_release_commit
     ok "Committed version bump ($CURRENT → $VERSION, build $BUILD_NUM → $NEXT_BUILD)"
 else
     ok "project.pbxproj unchanged — nothing to commit"
 fi
 # Disarm: the bump is committed (or there was nothing to commit), so the working
 # tree no longer carries it and the trap must not revert on a successful exit.
-# Placed after the `fi` so a failing `git add`/`git commit` still leaves the trap
-# armed — those exit with the bump uncommitted, which is exactly the case it
-# exists for.
+# Placed after the `fi` so a failing `git commit` still leaves the trap armed —
+# it exits with the bump uncommitted, which is exactly the case it exists for.
 BUMP_ACTIVE=0
 
 # ── Update docs (README + manual) to point at the new version ────────────────
 # Per project convention: rewrite unconditionally and let `git status --porcelain`
-# decide whether anything actually changed before committing.
+# on these files decide whether anything actually changed before committing.
 step "Updating docs to ${TAG}"
 
 # Armed before the first of the eight seds below. Arming after any one of them
@@ -627,29 +691,40 @@ if grep -E "WaxOnWaxOff-v[0-9]+\.[0-9]+\.[0-9]+\.dmg" "$MANUAL_IDX" "$LANDING_ID
     fail "Stale version references remain after rewrite — check sed patterns"
 fi
 
-if [[ -n "$(git status --porcelain)" ]]; then
-    git add "$MANUAL_IDX" "$LANDING_IDX" "$PROJECT_DIR/README.md"
-    git commit -m "docs: update download link to ${TAG}"
+assert_head_unmoved "commit the docs update"
+if [[ -n "$(git status --porcelain -- "$MANUAL_IDX" "$LANDING_IDX" "$PROJECT_DIR/README.md")" ]]; then
+    git commit -m "docs: update download link to ${TAG}" \
+        -- "$MANUAL_IDX" "$LANDING_IDX" "$PROJECT_DIR/README.md"
+    record_release_commit
     ok "Docs point to ${TAG}"
 else
     ok "Docs already up to date"
 fi
 # Disarm: the rewrite is committed (or there was nothing to commit). Placed
-# after the `fi` so a failing `git add`/`git commit` still leaves the trap
-# armed — those exit with the rewrite uncommitted, which is the case it exists
-# for.
+# after the `fi` so a failing `git commit` still leaves the trap armed — it
+# exits with the rewrite uncommitted, which is the case it exists for.
 DOCS_ACTIVE=0
 
 # ── Tag and push ──────────────────────────────────────────────────────────────
 step "Tagging and pushing"
-git tag "$TAG"
+# The tag and the push name the commit the HEAD guard has just vouched for, not
+# HEAD, which anything else in this clone can move (see the guard in preflight).
+# The braces matter: zsh reads "$RELEASE_HEAD:r…" as the :r modifier.
+assert_head_unmoved "tag and push $TAG"
+git tag "$TAG" "$RELEASE_HEAD"
 # REMOTE and BRANCH were resolved in preflight. One atomic push: the branch and
 # the tag land together or not at all. As two pushes, a refused tag left the
 # release commit on the branch with nothing tagging it. On failure nothing has
 # been published, so the tag made just above is removed and a re-run starts clean.
-if ! git push --atomic -u "$REMOTE" "HEAD:refs/heads/$BRANCH" "refs/tags/$TAG"; then
+if ! git push --atomic "$REMOTE" "${RELEASE_HEAD}:refs/heads/$BRANCH" "refs/tags/$TAG"; then
     git tag -d "$TAG" >/dev/null
     fail "Push to $REMOTE failed and nothing was published — the local $TAG tag has been removed"
+fi
+# `push -u` sets no upstream when the source is a SHA, so a clone that had none
+# (the fallback in preflight) gets it here, and later runs resolve it as before.
+if [[ -z "${UPSTREAM:-}" ]]; then
+    git branch --quiet --set-upstream-to="$REMOTE/$BRANCH" "$BRANCH" \
+        || warn "Could not set $BRANCH to track $REMOTE/$BRANCH — set it with: git branch -u $REMOTE/$BRANCH $BRANCH"
 fi
 ok "Pushed $TAG to $REMOTE/$BRANCH"
 
