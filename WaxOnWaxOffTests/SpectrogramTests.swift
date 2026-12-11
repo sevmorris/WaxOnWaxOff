@@ -108,14 +108,21 @@ final class SpectrogramTests: XCTestCase {
     }
 
     /// Noise and a sweep, so neighbouring columns and bands all differ.
+    /// Written one typed step at a time: Xcode 26.3's compiler gives up
+    /// type-checking it as one closure expression.
     private func busySignal(frames: Int, seed: UInt64) -> [Float] {
         var state = seed
-        return (0..<frames).map { i in
+        var samples = [Float]()
+        samples.reserveCapacity(frames)
+        for i in 0..<frames {
             state = state &* 6364136223846793005 &+ 1442695040888963407
-            let noise = Float(Int64(bitPattern: state >> 1) % 20_000) / 200_000
-            let t = Double(i) / rate
-            return noise + 0.4 * Float(sin(2 * .pi * (100 * t + 400 * t * t)))
+            let noise: Float = Float(Int64(bitPattern: state >> 1) % 20_000) / 200_000
+            let t: Double = Double(i) / rate
+            let phase: Double = 2 * Double.pi * (100 * t + 400 * t * t)
+            let sweep: Float = 0.4 * Float(sin(phase))
+            samples.append(noise + sweep)
         }
+        return samples
     }
 
     // MARK: - Levels
