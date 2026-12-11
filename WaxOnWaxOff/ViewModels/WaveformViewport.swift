@@ -34,6 +34,11 @@ final class WaveformViewport {
     var canZoomIn: Bool { duration > Self.minimumSpan && visibleSpan > Self.minimumSpan * 1.001 }
     var canZoomOut: Bool { isZoomed }
 
+    // See ContentViewModel: the implicit MainActor deinit aborts on macOS 15
+    // when the last release happens outside a task, as it does when a mode's
+    // root view discards its @State viewport, or a test lets one go.
+    nonisolated deinit {}
+
     /// Shows the whole file.
     func reset() {
         start = 0
