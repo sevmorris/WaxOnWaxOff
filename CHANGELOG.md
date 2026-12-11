@@ -4,6 +4,18 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+The waveform panel can show a spectrogram, which zooms, plays and compares the source and the output as the waveform does.
+
+**Added**
+- **A spectrogram of the selected file.** Choose **Spectrogram** (⌘2) in the View menu, or **Waveform** (⌘1) to go back; the choice is kept between launches, for both modes. Each channel has a lane, L above R. Frequency runs up the side on a log scale from 20 Hz to the file's Nyquist frequency, labelled in Hz and kHz, and level is colour, from black at −120 dBFS through purple, red and orange to pale yellow at 0 dBFS, with a legend in the corner. It shows what a waveform cannot: mains hum and its harmonics, a whine, hiss, and the frequency where a file's bandwidth stops.
+- **It works as the waveform does.** Zoom, the time ruler and the small view of the file, the playhead, a click to seek, and **S** to switch between the source and the output all work on it, and the clipping, dropout and silence marks are drawn over it. The hover readout gives the frequency and level under the pointer, such as `1.25 kHz  −48.0 dBFS`. Zoomed in, the app reads the stretch in view from the file for finer detail, which fills in a moment after the zoom.
+
+**Documentation**
+- The manual has a Spectrogram section in the Waveform Panel. The theory page explains the short-time Fourier transform behind it (2048-frame Hann-windowed segments, one every 1024 frames), how a long file's segments are averaged into at most 4,096 columns, the 256 log-spaced bands, the half-decibel levels from −120 to 0 dBFS, how a tone and noise read on it, the colour map, and reading the file at close zoom. The in-app Help and the README list the keys.
+
+**Developer**
+- `Spectrogram` (`Spectrogram.swift`) is kept by the analysis pass, from the same stream of samples as the stats and the waveform. `SpectrogramBuilder` feeds `SpectrogramAnalyzer` (vDSP's `fft_zrip` with a denormalised Hann window, power scaled so a sine on a bin reads its peak level), averages each column's segments with `SpectrogramColumnSum`, reduces them to `SpectrogramBands` and stores the levels as `UInt8`, column-major, for at most two channels (L and R of a file with more). `WaveformData.spectrogram` carries it. A 2-hour stereo file at 48 kHz costs 2.1 MB and about 0.7 s of analysis. `SpectrogramStretch.compute` reads a stretch from the file in 32,768-frame chunks, off the main actor and cancellable, and matches the stored columns exactly on their grid. `SpectrogramView.swift` holds the lanes, the image cache, the inferno-in-OKLab colour table, the frequency scale, the legend, the readout and the rules for when to read a stretch; `WaveformDisplay` is the View menu's choice, kept as `waveformDisplay` in `UserDefaults.app`. The two files need only `WaveformViewport`'s `TimeWindow` and `ProcessingError.analysisError`, which ClipHack has too, so it can copy them. `SpectrogramTests` covers a tone's level on and between bins, the bands, the channels, chunk-size independence, the column cap, a stretch against the stored columns, cancellation, the request rules, the colours, the image's orientation and the readout.
+
 ## [2.21.0] — 2026-12-10
 
 The waveform zooms, down to the single samples, and follows playback. MP3s are encoded with LAME 4.1.

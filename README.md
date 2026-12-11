@@ -78,6 +78,7 @@ Requires macOS 15.0+ on Apple Silicon. On macOS 14 (Sonoma), use [WaxOn/WaxOff 2
 
 ## Operational Specifications
 * **Waveform Audit:** Waveform preview with dB scaling, coloured by short-term loudness so the loudest stretches stand out, with clipping, dropouts and silences of 2 s or more marked on it, and a hover readout of time and loudness.
+* **Spectrogram:** Switch the waveform panel to a spectrogram (⌘2 in the View menu, ⌘1 for the waveform), one lane per channel, on a log frequency scale from 20 Hz to Nyquist and coloured from −120 to 0 dBFS, with a hover readout of frequency and level. It zooms, plays and switches between source and output as the waveform does, and reads finer detail from the file as you zoom in.
 * **Playback and A/B:** Play any file from the waveform (Space, click to seek, ←/→ to skip). Pinch or ⌘-scroll to zoom in, down to the single samples (⌘= / ⌘− / ⌘0 in the View menu). After processing, switch between the source and the output at the same position (S), with Match Loudness turning the louder one down so you hear the processing rather than the level.
 * **Metadata Stats:** RMS, Peak, Clipped (where the file clips), Dropouts (gaps of digital silence, when there are any), Crest Factor, Integrated LUFS, Loudest (the loudest 3 s and where it starts), and Floor estimation.
 * **Concurrency:** Adaptive batch processing — scales with available CPU cores.
