@@ -4,6 +4,9 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Changed**
+- **LAME 4.1.** The MP3 encoder in the bundled FFmpeg moves up from LAME 4.0. WAV output is unchanged: in a comparison of the two builds over 17 test files, every stage of both chains came out bit-identical. MP3 exports change, as LAME 4.1 intends: at a constant bitrate it no longer strengthens its noise shaping. On speech an MP3's loudness and true peak are the same as before, within 0.01 LU and 0.06 dB. On white noise, a harsher signal than any recording, the MP3 comes out 0.6 LU louder and its true peak 2.8 dB higher. The build is otherwise the same FFmpeg 9.0.3, now recipe revision r6 (`ffmpeg-deps-9.0.3-audio-arm64-r6`).
+
 ## [2.20.0] — 2026-12-10
 
 The waveform plays, and after processing it switches between the source and the output at the same moment, at matched loudness. The app also finds where a recording clips, drops out or goes silent.
