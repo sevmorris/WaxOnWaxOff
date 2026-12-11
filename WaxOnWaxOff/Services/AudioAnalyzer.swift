@@ -93,8 +93,9 @@ enum AudioAnalyzer {
         }
     }
 
-    /// Combined single-decode pass: full stats analysis plus waveform bucketing
-    /// from one stream of the file, used for sources and rendered outputs alike.
+    /// Combined single-decode pass: full stats analysis plus waveform bucketing,
+    /// the zoom detail and the spectrogram, from one stream of the file, used
+    /// for sources and rendered outputs alike.
     /// Feeding both accumulators from the same chunk stream saves a decode, and
     /// lets the waveform carry the short-term loudness the stats pass measured.
     static func analyzeWithWaveform(
@@ -206,6 +207,11 @@ enum AudioAnalyzer {
                 channels: Int(format.channelCount),
                 sampleRate: format.sampleRate
             )
+            var spectrogram = SpectrogramBuilder(
+                totalFrames: Int(frameCount),
+                channels: Int(format.channelCount),
+                sampleRate: format.sampleRate
+            )
 
             file.framePosition = 0
             while file.framePosition < frameCount {
@@ -220,11 +226,13 @@ enum AudioAnalyzer {
                 try analysis.consume(buffer)
                 try waveform.consume(buffer)
                 try detail.consume(buffer)
+                try spectrogram.consume(buffer)
             }
 
             let stats = try analysis.finish()
             var wave = waveform.finish()
             wave.detail = detail.finish()
+            wave.spectrogram = spectrogram.finish()
             wave.loudness = ShortTermLoudness.map(
                 series: analysis.shortTerm,
                 hopFrames: analysis.hopFrames,

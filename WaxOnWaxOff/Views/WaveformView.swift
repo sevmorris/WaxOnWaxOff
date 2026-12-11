@@ -20,8 +20,13 @@ struct WaveformView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
+    /// The waveform or the spectrogram, from the View menu.
+    @AppStorage(WaveformDisplay.storageKey, store: .app) private var display: WaveformDisplay = .waveform
     /// Samples read from the file for the closest zoom.
     @State private var samples: WaveformSamples?
+    /// The spectrogram read from the file for the window shown, once the
+    /// stored columns are too coarse for it.
+    @State private var stretch: SpectrogramStretch?
     @State private var laneWidth: CGFloat = 0
 
     private let dbLevels: [Double] = [0, -6, -12, -24, -48]
@@ -31,10 +36,18 @@ struct WaveformView: View {
             if let data = waveformData {
                 let stereo = data.channelCount >= 2
                 let window = timeWindow(data)
+                let spectrogram = shownSpectrogram(data)
                 VStack(spacing: 4) {
                     HStack(spacing: 4) {
-                        dbScale(sectionCount: stereo ? 2 : 1).frame(width: 32)
-                        lanes(data: data, stereo: stereo, window: window)
+                        Group {
+                            if let spectrogram {
+                                FrequencyScale(bands: spectrogram.bands, sectionCount: stereo ? 2 : 1)
+                            } else {
+                                dbScale(sectionCount: stereo ? 2 : 1)
+                            }
+                        }
+                        .frame(width: 32)
+                        lanes(data: data, stereo: stereo, window: window, spectrogram: spectrogram)
                     }
                     if let viewport, viewport.isZoomed {
                         HStack(spacing: 4) {
@@ -76,6 +89,25 @@ struct WaveformView: View {
                     guard !Task.isCancelled, let loaded else { return }
                     samples = loaded
                 }
+                .task(id: stretchRequest(spectrogram, window: window)) {
+                    guard let request = stretchRequest(spectrogram, window: window) else { return }
+                    // Detached, so the read is off the main actor; cancelled
+                    // with this task, so a zoom that moves on stops it.
+                    let job = Task.detached(priority: .userInitiated) {
+                        try SpectrogramStretch.compute(url: request.url, start: request.start, end: request.end, columns: request.columns)
+                    }
+                    let loaded = try? await withTaskCancellationHandler {
+                        try await job.value
+                    } onCancel: {
+                        job.cancel()
+                    }
+                    guard !Task.isCancelled, let loaded else { return }
+                    stretch = loaded
+                }
+                .onChange(of: url) { _, _ in stretch = nil }
+                .onChange(of: display) { _, shown in
+                    if shown != .spectrogram { stretch = nil }
+                }
             } else if failed {
                 Text("No waveform")
                     .font(.subheadline)
@@ -89,23 +121,15 @@ struct WaveformView: View {
     }
 
     /// The lanes with everything drawn over them, and the pinch and scroll
-    /// that zoom them.
-    private func lanes(data: WaveformData, stereo: Bool, window: TimeWindow) -> some View {
-        let fill = waveformFill(data, window: window)
+    /// that zoom them. With `spectrogram`, its lanes instead of the
+    /// waveform's, and its frequency and level in the hover readout.
+    private func lanes(data: WaveformData, stereo: Bool, window: TimeWindow, spectrogram: Spectrogram?) -> some View {
+        let shownStretch = spectrogram.flatMap { fittingStretch($0, window: window) }
         return Group {
-            if stereo {
-                VStack(spacing: 1) {
-                    channelView(data: data, channel: 0, label: "L", fill: fill, window: window)
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.12))
-                        .frame(height: 1)
-                    channelView(data: data, channel: 1, label: "R", fill: fill, window: window)
-                }
+            if let spectrogram {
+                SpectrogramLanes(spectrogram: spectrogram, window: window, stretch: shownStretch)
             } else {
-                ZStack {
-                    dbGridLines
-                    WaveformLane(data: data, channel: 0, window: window, samples: samples, fill: fill)
-                }
+                waveformLanes(data: data, stereo: stereo, window: window)
             }
         }
         .overlay {
@@ -114,12 +138,23 @@ struct WaveformView: View {
             }
         }
         .overlay {
-            if data.loudness != nil || playback != nil {
-                WaveformOverlay(map: data.loudness, playback: playback, loudestStart: loudestStart, findings: findings, window: window)
+            if data.loudness != nil || playback != nil || spectrogram != nil {
+                WaveformOverlay(
+                    map: data.loudness,
+                    playback: playback,
+                    loudestStart: loudestStart,
+                    findings: findings,
+                    window: window,
+                    spectrogram: spectrogram.map { SpectrogramProbe(spectrogram: $0, stretch: shownStretch) }
+                )
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if data.loudness != nil { LoudnessLegend().padding(4) }
+            if spectrogram != nil {
+                SpectrogramLegend().padding(4)
+            } else if data.loudness != nil {
+                LoudnessLegend().padding(4)
+            }
         }
         .background {
             if let viewport, data.detail != nil {
@@ -146,6 +181,48 @@ struct WaveformView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { laneWidth = $0 }
+    }
+
+    private func waveformLanes(data: WaveformData, stereo: Bool, window: TimeWindow) -> some View {
+        let fill = waveformFill(data, window: window)
+        return Group {
+            if stereo {
+                VStack(spacing: 1) {
+                    channelView(data: data, channel: 0, label: "L", fill: fill, window: window)
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.12))
+                        .frame(height: 1)
+                    channelView(data: data, channel: 1, label: "R", fill: fill, window: window)
+                }
+            } else {
+                ZStack {
+                    dbGridLines
+                    WaveformLane(data: data, channel: 0, window: window, samples: samples, fill: fill)
+                }
+            }
+        }
+    }
+
+    /// The spectrogram, when the View menu shows it and the analysis made
+    /// one; otherwise nil, and the waveform shows.
+    private func shownSpectrogram(_ data: WaveformData) -> Spectrogram? {
+        display == .spectrogram ? data.spectrogram : nil
+    }
+
+    /// The stretch read from the file, when it is the one to draw: the one
+    /// for this window, or until that is read, one that still covers it more
+    /// finely than the stored columns.
+    private func fittingStretch(_ spectrogram: Spectrogram, window: TimeWindow) -> SpectrogramStretch? {
+        guard let stretch, let url,
+              stretch.isFiner(url: url, spectrogram: spectrogram, window: window) else { return nil }
+        return stretch
+    }
+
+    /// The stretch of spectrogram to read from the file, when the stored
+    /// columns are too coarse for the window and none on hand fits it.
+    private func stretchRequest(_ spectrogram: Spectrogram?, window: TimeWindow) -> SpectrogramStretch.Request? {
+        guard let spectrogram, let url, laneWidth > 0 else { return nil }
+        return SpectrogramStretch.request(url: url, spectrogram: spectrogram, window: window, width: Double(laneWidth), current: stretch)
     }
 
     /// The stretch drawn: the viewport's window once zoomed, the whole file
@@ -178,7 +255,8 @@ struct WaveformView: View {
     /// and a half-window either side, on a half-window grid, so a small pan
     /// reads nothing and a long one reads once per half-window.
     private func sampleRequest(_ data: WaveformData) -> SampleRequest? {
-        guard let url, let detail = data.detail, let viewport, viewport.isZoomed, laneWidth > 0 else { return nil }
+        guard shownSpectrogram(data) == nil,
+              let url, let detail = data.detail, let viewport, viewport.isZoomed, laneWidth > 0 else { return nil }
         let rate = detail.sampleRate
         let first = Int((viewport.visibleStart * rate).rounded(.down))
         let last = Int((viewport.visibleEnd * rate).rounded(.up))
@@ -595,16 +673,20 @@ struct WaveformShape: Shape {
 
 /// Over the waveform: a marker on the loudest stretch and, while the pointer
 /// hovers, a cursor line with a time and short-term loudness readout (both
-/// from the heat map, so files of 3 s and more); the playhead; and a click to
-/// move it. Its own view, so hover and playhead updates don't rebuild the
-/// waveform's gradient.
+/// from the heat map, so files of 3 s and more), or over the spectrogram, a
+/// time, frequency and level readout; the playhead; and a click to move it.
+/// Its own view, so hover and playhead updates don't rebuild the waveform's
+/// gradient or the spectrogram's image.
 private struct WaveformOverlay: View {
     let map: LoudnessMap?
     let playback: PlaybackController?
     let loudestStart: TimeInterval?
     var findings = WaveformFindings()
     let window: TimeWindow
-    @State private var hoverX: CGFloat?
+    /// Reads the spectrogram under the pointer, when it shows in place of the
+    /// waveform: the readout gives frequency and level, not loudness.
+    var spectrogram: SpectrogramProbe? = nil
+    @State private var hover: CGPoint?
 
     var body: some View {
         GeometryReader { geo in
@@ -620,8 +702,8 @@ private struct WaveformOverlay: View {
                     .contentShape(Rectangle())
                     .onContinuousHover { phase in
                         switch phase {
-                        case .active(let point): hoverX = point.x
-                        case .ended: hoverX = nil
+                        case .active(let point): hover = point
+                        case .ended: hover = nil
                         }
                     }
                     .onTapGesture(coordinateSpace: .local) { point in
@@ -638,17 +720,19 @@ private struct WaveformOverlay: View {
                         loudestMarker.offset(x: x - 9)
                     }
                 }
-                if let map, let x = hoverX, w > 0 {
+                if let point = hover, w > 0, map != nil || spectrogram != nil {
+                    let x = point.x
                     let time = window.time(atX: Double(x), width: Double(w))
-                    let n = map.shortTerm.count
-                    let bucket = min(n - 1, max(0, Int(time / map.bucketSeconds)))
+                    let notes = notes(atX: x, width: w)
+                    let level = spectrogram.map { $0.reading(time: time, y: Double(point.y), height: Double(h)) }
+                        ?? map.flatMap { loudness($0, at: time, notes: notes) }
                     let flip = x > w / 2
                     Rectangle()
-                        .fill(Color.primary.opacity(0.45))
+                        .fill(spectrogram == nil ? Color.primary.opacity(0.45) : Color.white.opacity(0.6))
                         .frame(width: 1, height: h)
                         .position(x: x, y: h / 2)
                         .allowsHitTesting(false)
-                    readout(map: map, bucket: bucket, time: time, secondsPerPoint: window.span / Double(w), notes: notes(atX: x, width: w))
+                    readout(time: time, secondsPerPoint: window.span / Double(w), level: level, notes: notes)
                         .frame(width: w, height: h, alignment: flip ? .topTrailing : .topLeading)
                         .offset(x: flip ? -(w - x) - 6 : x + 6, y: 14)
                         .allowsHitTesting(false)
@@ -685,16 +769,24 @@ private struct WaveformOverlay: View {
         return findings.notes(at: window.time(atX: Double(x), width: Double(w)), tolerance: secondsPerPoint)
     }
 
-    /// The time under the pointer, to about a point of the view: whole
-    /// seconds for the whole file, down to milliseconds zoomed in.
-    private func readout(map: LoudnessMap, bucket: Int, time seconds: TimeInterval, secondsPerPoint: Double, notes: [String]) -> some View {
+    /// The short-term loudness at `time`, from the heat map.
+    private func loudness(_ map: LoudnessMap, at time: TimeInterval, notes: [String]) -> String? {
+        let n = map.shortTerm.count
+        guard n > 0 else { return nil }
+        let bucket = min(n - 1, max(0, Int(time / map.bucketSeconds)))
         let lufs = map.shortTerm[bucket]
-        let rel = map.relative(bucket)
-        let time = TimeRulerScale.label(seconds, secondsPerPoint: secondsPerPoint)
         // Pauses read −120 LUFS or so; below −70 there is nothing to measure.
         // "silent for …" says it already when the pointer is in a silence.
         let silentNote = notes.contains { $0.hasPrefix("silent") }
-        let level = lufs > -70 ? String(format: "%.1f LUFS  %+.1f LU", lufs, rel) : (silentNote ? nil : "silence")
+        return lufs > -70 ? String(format: "%.1f LUFS  %+.1f LU", lufs, map.relative(bucket)) : (silentNote ? nil : "silence")
+    }
+
+    /// The time under the pointer, to about a point of the view: whole
+    /// seconds for the whole file, down to milliseconds zoomed in. Then the
+    /// loudness there, or the spectrogram's frequency and level, and what the
+    /// findings say.
+    private func readout(time seconds: TimeInterval, secondsPerPoint: Double, level: String?, notes: [String]) -> some View {
+        let time = TimeRulerScale.label(seconds, secondsPerPoint: secondsPerPoint)
         return Text(([time, level].compactMap { $0 } + notes).joined(separator: "  "))
             .font(.system(size: 10, design: .monospaced))
             .foregroundStyle(.primary)

@@ -63,6 +63,7 @@ struct HelpView: View {
                     definition("Pinch, or ⌘ and scroll", "Zooms the waveform in or out at the pointer. At the closest zoom you can see each sample.")
                     definition("⌘=, ⌘− and ⌘0", "Zoom In, Zoom Out and Show Whole File, in the View menu.")
                     definition("Swipe, or the scroll wheel", "When zoomed, moves along the file. You can also drag the box in the small view of the file below the waveform.")
+                    definition("⌘1 and ⌘2", "Waveform and Spectrogram, in the View menu. The spectrogram shows the frequencies in the file over time, with a lane for each channel. Low frequencies are at the bottom. Bright colours are loud and dark colours are quiet. The app keeps your choice, for the two modes.")
                     text("""
                     Match Loudness plays the louder file at the level of the quieter file. \
                     Then you hear what the processing did, not a change in level. It never \
@@ -72,7 +73,8 @@ struct HelpView: View {
                     text("""
                     A grey band on the waveform marks a silence of 2 seconds or more. Put the \
                     pointer on the waveform to see the time, the loudness, and whether that \
-                    place clips, drops out or is silent.
+                    place clips, drops out or is silent. On the spectrogram, the pointer \
+                    shows the time, the frequency and the level.
                     """)
                 }
 

@@ -13,6 +13,9 @@ struct WaveformData: Sendable, Equatable {
     /// The finer, signed peaks the waveform zooms into. nil where nothing
     /// measured them (previews and tests), which leaves the waveform unzoomable.
     var detail: WaveformDetail? = nil
+    /// The spectrum over time, for the panel's spectrogram. nil where nothing
+    /// measured it (previews and tests), which leaves the waveform on show.
+    var spectrogram: Spectrogram? = nil
 }
 
 /// vDSP-accelerated engine for waveform bucketing: per-channel bucket peaks via

@@ -67,6 +67,8 @@ struct WaxOnWaxOffApp: App {
     /// which is what disables the menu item on the mode picker.
     @FocusedValue(\.addFiles) private var addFiles
     @FocusedValue(\.waveformZoom) private var waveformZoom
+    /// What the waveform panel draws, in both modes.
+    @AppStorage(WaveformDisplay.storageKey, store: .app) private var waveformDisplay: WaveformDisplay = .waveform
 
     init() {
         // Purge this instance's own PID-scoped temp directory in case it already
@@ -113,8 +115,15 @@ struct WaxOnWaxOffApp: App {
                 .disabled(addFiles == nil)
             }
 
-            // The waveform's zoom, at the top of the View menu.
+            // The waveform panel's display and zoom, at the top of the View
+            // menu. Waveform and Spectrogram take ⌘1 and ⌘2, as Finder's
+            // View menu numbers its ways of showing a folder.
             CommandGroup(before: .toolbar) {
+                Toggle("Waveform", isOn: showing(.waveform))
+                    .keyboardShortcut("1", modifiers: .command)
+                Toggle("Spectrogram", isOn: showing(.spectrogram))
+                    .keyboardShortcut("2", modifiers: .command)
+                Divider()
                 Button("Zoom In") { waveformZoom?.zoomIn() }
                     .keyboardShortcut("=", modifiers: .command)
                     .disabled(waveformZoom?.canZoomIn != true)
@@ -163,5 +172,14 @@ struct WaxOnWaxOffApp: App {
             HelpView()
         }
         .windowResizability(.contentSize)
+    }
+
+    /// A menu item's check for one way of drawing the waveform panel: on
+    /// while that is the one shown, and choosing it shows it.
+    private func showing(_ display: WaveformDisplay) -> Binding<Bool> {
+        Binding(
+            get: { waveformDisplay == display },
+            set: { if $0 { waveformDisplay = display } }
+        )
     }
 }
