@@ -252,7 +252,10 @@ final class PlaybackTests: XCTestCase {
     /// mono file of that channel would.
     func testAnalyzerMeasuresEachChannelOfAStereoFile() async throws {
         let stereo = workDir.appendingPathComponent("stereo.wav")
-        try writeWAV(at: stereo, seconds: 2, channels: [(440, 0.3), (440, 0.3 * pow(10, -10.0 / 20))])
+        // The level is spelled out as a Float: Xcode 26.3's compiler cannot
+        // infer it inside the tuple, and stops on "cannot convert Double".
+        let tenDecibelsDown = Float(0.3 * pow(10.0, -10.0 / 20))
+        try writeWAV(at: stereo, seconds: 2, channels: [(440, 0.3), (440, tenDecibelsDown)])
         let left = workDir.appendingPathComponent("left.wav")
         try writeWAV(at: left, seconds: 2, channels: [(440, 0.3)])
 
