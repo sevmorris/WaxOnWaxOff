@@ -712,7 +712,7 @@ private struct WaveformOverlay: View {
                     }
                     .accessibilityHidden(true)
                 if let playback {
-                    Playhead(playback: playback, window: window, width: w, height: h)
+                    Playhead(playback: playback, window: window, width: w, height: h, onSpectrogram: spectrogram != nil)
                 }
                 if let map, let hottest = map.hottestBucket {
                     let x = CGFloat(window.x(at: (Double(hottest) + 0.5) * map.bucketSeconds, width: Double(w)))
@@ -748,7 +748,9 @@ private struct WaveformOverlay: View {
     private var loudestMarker: some View {
         let mark = Image(systemName: "arrowtriangle.down.fill")
             .font(.system(size: 8))
-            .foregroundStyle(.primary.opacity(0.75))
+            // White with a dark edge over the spectrogram, as the playhead is.
+            .foregroundStyle(spectrogram == nil ? AnyShapeStyle(.primary.opacity(0.75)) : AnyShapeStyle(Color.white))
+            .shadow(color: spectrogram == nil ? .clear : .black.opacity(0.7), radius: 1)
             .frame(width: 18, height: 12)
             .contentShape(Rectangle())
         if let playback, let loudestStart {
@@ -826,6 +828,9 @@ private struct Playhead: View {
     let window: TimeWindow
     let width: CGFloat
     let height: CGFloat
+    /// White with a dark edge over the spectrogram, whose quiet parts are
+    /// black, where the primary colour of light mode would vanish.
+    var onSpectrogram = false
 
     var body: some View {
         if playback.isPlaying || playback.anchor > 0 {
@@ -834,8 +839,9 @@ private struct Playhead: View {
                 // Out of the window when zoomed: drawn nowhere, rather than
                 // pinned to an edge where it would mark the wrong time.
                 Rectangle()
-                    .fill(Color.primary.opacity(0.9))
+                    .fill(onSpectrogram ? Color.white : Color.primary.opacity(0.9))
                     .frame(width: 1.5, height: height)
+                    .shadow(color: onSpectrogram ? .black.opacity(0.7) : .clear, radius: 1)
                     .position(x: min(max(0.75, x), width - 0.75), y: height / 2)
                     .opacity(x >= -1 && x <= width + 1 ? 1 : 0)
             }
