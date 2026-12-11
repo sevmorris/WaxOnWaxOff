@@ -163,6 +163,21 @@ struct FileRowView: View {
                         .accessibilityValue(Self.metadataSummary(file.metadata))
                 }
 
+                // Not gated on processing either: the source clipped, and the
+                // distortion is in every output made from it.
+                if let clipping = file.stats?.clipping, let first = clipping.first {
+                    // An icon, like the noise-floor triangle: the row is
+                    // narrow, and a name and the channel badge already wrap.
+                    let count = clipping.stretches.count
+                    let summary = "\(count) place\(count == 1 ? "" : "s"), first at \(ClockTime.string(first))"
+                    Image(systemName: "waveform.badge.exclamationmark")
+                        .foregroundStyle(Color.meterCritical)
+                        .font(.caption)
+                        .help("Clips in \(summary). Select the file to see where.")
+                        .accessibilityLabel("Clipped")
+                        .accessibilityValue(summary)
+                }
+
                 if showsNoiseFloorWarning {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(Color.meterWarning)

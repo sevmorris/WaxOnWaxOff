@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The measurements of the file shown — RMS, peak, crest, loudness, the loudest
-/// stretch and the noise floor — as a row of boxes under the waveform.
+/// The measurements of the file shown — RMS, peak, clipping, crest, loudness,
+/// the loudest stretch and the noise floor — as a row of boxes under the
+/// waveform.
 ///
 /// The facts about the file itself (format, sample rate, channels, bit depth,
 /// duration, bit rate) used to be a second row of boxes above these, with a
@@ -13,8 +14,9 @@ struct FileInfoStatsView: View {
     /// When false (WaxOff), the FLOOR stat is still shown but never warning/critical-
     /// colored — the high-noise-floor heuristic targets raw speech, not finished mixes.
     var applyFloorWarnings: Bool = true
-    /// Plays from a time, so a click on LOUDEST plays the loudest stretch.
-    var onPlayLoudest: ((TimeInterval) -> Void)? = nil
+    /// Plays from a time, so a click on LOUDEST plays the loudest stretch and
+    /// a click on CLIPPED plays the first clipped one.
+    var onPlay: ((TimeInterval) -> Void)? = nil
 
     private var output: OutputFile? { file.selectedOutput }
     private var showingOutput: Bool { output?.stats != nil || output?.fileInfo != nil }
@@ -31,6 +33,7 @@ struct FileInfoStatsView: View {
                 statBlock("PEAK", stats.map { String(format: "%.1f dBFS", $0.peak) } ?? "---",
                           valueColor: stats.map { peakColor($0.peak) } ?? .primary,
                           help: "Sample peak (max absolute sample). Orange ≥ −3 dBFS; red ≥ 0 dBFS.")
+                clippingBlock(stats?.clipping)
                 statBlock("CREST", stats.map { String(format: "%.1f dB",   $0.crest) } ?? "---")
                 statBlock(showingOutput ? "LUFS" : "LUFS (src)", stats.map { String(format: "%.1f", $0.lufs) } ?? "---",
                           help: showingOutput
@@ -39,9 +42,9 @@ struct FileInfoStatsView: View {
                 if let loudest = stats?.loudestShortTerm, let start = stats?.loudestShortTermStart {
                     let block = statBlock("LOUDEST", String(format: "%.1f @ ", loudest) + ClockTime.string(start),
                               help: "The loudest 3 seconds: short-term loudness (LUFS, EBU R128) and where that stretch starts. ▼ on the waveform marks it — a good spot to check a compressor."
-                                + (onPlayLoudest == nil ? "" : " Click to play it."))
-                    if let onPlayLoudest {
-                        Button { onPlayLoudest(start) } label: { block }
+                                + (onPlay == nil ? "" : " Click to play it."))
+                    if let onPlay {
+                        Button { onPlay(start) } label: { block }
                             .buttonStyle(.plain)
                             .accessibilityHint("Plays the loudest stretch")
                     } else {
@@ -57,6 +60,62 @@ struct FileInfoStatsView: View {
                 }
             }
         }
+    }
+
+    /// CLIPPED: how many stretches clip and where the first starts. An output
+    /// shows its source's, marked (src), when it has none of its own. The
+    /// limiter keeps an output's peaks off full scale, so its own count is
+    /// nearly always none, but the distortion the source clipped into is still
+    /// in the audio, and "none" would say the processing removed it.
+    @ViewBuilder
+    private func clippingBlock(_ shown: ClippingReport?) -> some View {
+        if let choice = Self.clipping(
+            shown: shown,
+            source: file.stats?.clipping,
+            showingOutput: showingOutput,
+            sourceChannel: output?.sourceChannel
+        ) {
+            let report = choice.report
+            let fromSource = choice.fromSource
+            let label = fromSource ? "CLIPPED (src)" : "CLIPPED"
+            if let first = report.first {
+                let block = statBlock(label, "\(report.stretches.count) @ " + ClockTime.string(first),
+                                      valueColor: .meterCritical,
+                                      help: Self.clippingHelp(fromSource: fromSource)
+                                        + (onPlay == nil ? "" : " Click to play the first."))
+                if let onPlay {
+                    Button { onPlay(first) } label: { block }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Plays the first clipped stretch")
+                } else {
+                    block
+                }
+            } else {
+                statBlock(label, "none", help: "No clipping: no run of 3 or more samples at full scale.")
+            }
+        }
+    }
+
+    /// The report CLIPPED shows, and whether it is the source's. For an output
+    /// made from one channel of the source, the source's report is that
+    /// channel's alone.
+    nonisolated static func clipping(
+        shown: ClippingReport?,
+        source: ClippingReport?,
+        showingOutput: Bool,
+        sourceChannel: Int? = nil
+    ) -> (report: ClippingReport, fromSource: Bool)? {
+        let source = sourceChannel.flatMap { channel in source?.channel(channel) } ?? source
+        if showingOutput, shown?.isEmpty != false, let source, !source.isEmpty {
+            return (source, true)
+        }
+        return shown.map { ($0, false) }
+    }
+
+    private static func clippingHelp(fromSource: Bool) -> String {
+        fromSource
+            ? "The source clips here: stretches with 3 or more samples in a row at full scale, and where the first starts. Processing turns the peaks down, but the distortion stays in the audio."
+            : "Stretches with 3 or more samples in a row at full scale (clipping), and where the first starts. Red bands on the waveform mark each one."
     }
 
     private func peakColor(_ peak: Double) -> Color {

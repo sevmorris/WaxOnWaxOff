@@ -256,7 +256,7 @@ enum AudioAnalyzer {
 
 /// vDSP-accelerated engine for the stats analysis: BS.1770 K-weighting via two
 /// cascaded biquads, 400 ms / 75%-overlap gating blocks, sample peak,
-/// mono RMS, and HP-filtered noise-floor blocks. Filters
+/// mono RMS, HP-filtered noise-floor blocks, and clipping (`ClipDetector`). Filters
 /// run through vDSP_deq22D with an explicit two-sample history carried across
 /// chunks (zero-initialized); energy sums use vDSP_svesqD per hop/block segment
 /// so gating boundaries land on exact frame counts.
@@ -303,6 +303,7 @@ private struct VDSPAnalysisAccumulator {
 
     private var sumSquares: Double = 0
     private var peak: Double = 0
+    private var clipDetector: ClipDetector
     private(set) var totalFrames: Int = 0
 
     init(format: AVAudioFormat, noiseFloorHighPassHz: Double, chunkCapacity: Int) {
@@ -329,6 +330,7 @@ private struct VDSPAnalysisAccumulator {
         hopHistorySS = Array(repeating: [], count: channels)
         channelBlockEnergies = Array(repeating: [], count: channels >= 2 ? channels : 0)
         nfBlockFrames = max(1, Int((sr * 0.4).rounded()))
+        clipDetector = ClipDetector(channels: channels, sampleRate: sr)
     }
 
     mutating func consume(_ buffer: AVAudioPCMBuffer) throws {
@@ -341,6 +343,8 @@ private struct VDSPAnalysisAccumulator {
             throw ProcessingError.analysisError("Analysis chunk exceeds buffer capacity")
         }
         let count = vDSP_Length(n)
+
+        clipDetector.consume(buffer)
 
         // Per-channel: convert to double, track peaks, run the K-weighting
         // cascade. History slots [0..1] carry the previous chunk's tail.
@@ -520,7 +524,8 @@ private struct VDSPAnalysisAccumulator {
             loudestShortTermStart: loudest?.start,
             channelLUFS: channelBlockEnergies.isEmpty
                 ? nil
-                : channelBlockEnergies.map { AudioAnalyzer.computeGatedLUFS(blockEnergies: $0) }
+                : channelBlockEnergies.map { AudioAnalyzer.computeGatedLUFS(blockEnergies: $0) },
+            clipping: clipDetector.finish()
         )
     }
 }

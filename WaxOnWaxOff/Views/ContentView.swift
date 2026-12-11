@@ -236,13 +236,14 @@ struct ContentView: View {
                         waveformData: file.selectedOutput?.waveform ?? file.waveform,
                         failed: file.status.isError,
                         playback: playback,
-                        loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart
+                        loudestStart: (file.selectedOutput?.stats ?? file.stats)?.loudestShortTermStart,
+                        clipping: (file.selectedOutput?.stats ?? file.stats)?.clipping
                     )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.black.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                    FileInfoStatsView(file: file, onPlayLoudest: { playback.play(from: $0) })
+                    FileInfoStatsView(file: file, onPlay: { playback.play(from: $0) })
                 }
                 .padding()
             } else {
