@@ -66,6 +66,7 @@ struct WaxOnWaxOffApp: App {
     /// Published by whichever mode is on screen. Nil before a mode is chosen,
     /// which is what disables the menu item on the mode picker.
     @FocusedValue(\.addFiles) private var addFiles
+    @FocusedValue(\.waveformZoom) private var waveformZoom
 
     init() {
         // Purge this instance's own PID-scoped temp directory in case it already
@@ -110,6 +111,20 @@ struct WaxOnWaxOffApp: App {
                 // Until now drag-and-drop was the only way to get a file into
                 // the app, and Cmd+O did nothing at all.
                 .disabled(addFiles == nil)
+            }
+
+            // The waveform's zoom, at the top of the View menu.
+            CommandGroup(before: .toolbar) {
+                Button("Zoom In") { waveformZoom?.zoomIn() }
+                    .keyboardShortcut("=", modifiers: .command)
+                    .disabled(waveformZoom?.canZoomIn != true)
+                Button("Zoom Out") { waveformZoom?.zoomOut() }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(waveformZoom?.canZoomOut != true)
+                Button("Show Whole File") { waveformZoom?.fit() }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(waveformZoom?.canZoomOut != true)
+                Divider()
             }
 
             CommandGroup(replacing: .help) {

@@ -439,6 +439,7 @@
   <a href="#noise-floor">Noise Floor Estimation</a>
   <a href="#clipping">Clipping Detection</a>
   <a href="#dropouts">Dropouts and Silence</a>
+  <a href="#waveform-zoom">The Waveform and Its Zoom</a>
   <a href="#phase-rotation">Phase Rotation</a>
   <a href="#dynamic-leveling">Dynamic Leveling</a>
   <a class="section-head" href="#">Design Decisions</a>
@@ -742,6 +743,15 @@
 
     <h3>Silence</h3>
     <p>Silence is measured on the BS.1770 momentary loudness the pass already computes: a 400 ms block every 100 ms, K-weighted and summed over channels. A block is silent when it is more than 30 LU below the file's integrated loudness, or below −60 LUFS whatever that is; the second rule keeps the pauses of a quiet raw recording, whose room tone can sit less than 30 LU under its speech. Integrated loudness is gated, so silence itself does not pull it down. A run of silent blocks that spans 2 s or more is marked, from the start of its first block to the end of its last. Because the measure sums the channels, a file with one voice on each channel is silent only where neither voice talks; a double-ender track holding one voice is silent wherever its speaker listens.</p>
+  </section>
+
+  <!-- Waveform zoom -->
+  <section id="waveform-zoom">
+    <h2>The Waveform and Its Zoom</h2>
+    <p>The analysis pass that measures a file keeps two pictures of it. The first is the overview: about 500 buckets across the file, each the peak magnitude of its frames, which the small view under a zoomed waveform draws, and which the loudness colours and the ▼ are measured against. The second is the detail the waveform itself draws: for each channel, the lowest and the highest sample of every 512 frames, about 11 ms at 44.1 kHz. The detail keeps the sign, so the waveform shows which rail a clipped stretch sits on, and where a dropout falls to zero, rather than a magnitude mirrored about the centre line. The values are stored as 16-bit integers, finer than any screen can draw and half the memory of floating point.</p>
+    <p>Drawing reads the detail once for each pixel column: the lowest and the highest value of the bins the column covers. An hour is about 340,000 bins a channel, too many to read for each column on every frame of a pinch, so the detail is also kept at coarser levels, each half the one below, down to a few hundred bins. Each column reads the coarsest level that still has at least one bin in it, so a column never reads more than a few bins, at any zoom. With the levels, an hour of a stereo file at 48 kHz costs about 5 MB. The first level holds at most about a million bins a channel; a file longer than about three hours at 48 kHz gets wider bins instead, so no file costs more than about 8 MB a channel.</p>
+    <p>When the view is closer than one bin to a point, the bins stop showing anything new, so the waveform reads the samples from the file itself: the stretch in view and half as much again on each side, so a small pan needs no new read. Columns then take the lowest and highest of their own samples, and at fewer than two samples a column the waveform is a line through the samples themselves, with a dot on each once they are 6 points apart. The closest zoom puts 10 ms across the waveform: 480 samples at 48 kHz, so a dropout of 1 ms, the shortest the analyzer reports, is about a tenth of the width.</p>
+    <p>The window is kept in seconds, not as a fraction of the file, because a file's source and its output share a timeline. Switching between them keeps the same moment in view even where an output is a few samples longer. While playing, the view turns a page whenever the playhead leaves it, putting the playhead 5% in from the left edge. A pan or zoom during playback, and a click on CLIPPED or DROPOUTS, put the view somewhere the playhead is not on purpose. For those, following waits until the playhead comes into view, so playback that starts a second before a dropout does not pull the view off the dropout.</p>
   </section>
 
   <!-- Phase Rotation -->

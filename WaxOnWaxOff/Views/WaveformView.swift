@@ -12,8 +12,17 @@ struct WaveformView: View {
     var loudestStart: TimeInterval? = nil
     /// Where the file shown clips, drops out and is silent, drawn over it.
     var findings = WaveformFindings()
+    /// The stretch shown, and what zooms it. nil shows the whole file and
+    /// cannot zoom.
+    var viewport: WaveformViewport? = nil
+    /// The file shown, read for its samples at the closest zoom.
+    var url: URL? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    /// Samples read from the file for the closest zoom.
+    @State private var samples: WaveformSamples?
+    @State private var laneWidth: CGFloat = 0
 
     private let dbLevels: [Double] = [0, -6, -12, -24, -48]
 
@@ -21,28 +30,51 @@ struct WaveformView: View {
         Group {
             if let data = waveformData {
                 let stereo = data.channelCount >= 2
-                HStack(spacing: 4) {
-                    dbScale(sectionCount: stereo ? 2 : 1).frame(width: 32)
-                    Group {
-                        if stereo {
-                            stereoView(data: data)
-                        } else {
-                            monoView(data: data)
+                let window = timeWindow(data)
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        dbScale(sectionCount: stereo ? 2 : 1).frame(width: 32)
+                        lanes(data: data, stereo: stereo, window: window)
+                    }
+                    if let viewport, viewport.isZoomed {
+                        HStack(spacing: 4) {
+                            Color.clear.frame(width: 32, height: 1)
+                            VStack(spacing: 2) {
+                                TimeRuler(window: window).frame(height: 14)
+                                WaveformOverview(peaks: data.peaks, viewport: viewport, playback: playback)
+                                    .frame(height: 18)
+                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                            }
                         }
+                        .padding(.bottom, 4)
+                        .padding(.trailing, 4)
                     }
-                    .overlay {
-                        if !findings.isEmpty {
-                            FindingMarks(findings: findings, lanes: stereo ? 2 : 1)
-                        }
+                }
+                .onChange(of: data.detail?.duration, initial: true) { _, duration in
+                    if let duration, duration > 0 { viewport?.duration = duration }
+                }
+                .onChange(of: viewport?.isZoomed) { _, zoomed in
+                    if zoomed != true { samples = nil }
+                }
+                .onChange(of: playback?.anchor) { _, anchor in
+                    // A seek while paused, such as ← and →, brings the view
+                    // along; while playing, the loop below does.
+                    if let anchor, playback?.isPlaying == false { viewport?.follow(anchor) }
+                }
+                .task(id: followKey) {
+                    guard let playback, let viewport, playback.isPlaying, viewport.isZoomed else { return }
+                    while !Task.isCancelled {
+                        viewport.follow(playback.currentTime())
+                        try? await Task.sleep(for: .milliseconds(50))
                     }
-                    .overlay {
-                        if data.loudness != nil || playback != nil {
-                            WaveformOverlay(map: data.loudness, playback: playback, loudestStart: loudestStart, findings: findings)
-                        }
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        if data.loudness != nil { LoudnessLegend().padding(4) }
-                    }
+                }
+                .task(id: sampleRequest(data)) {
+                    guard let request = sampleRequest(data) else { return }
+                    let loaded = try? await Task.detached(priority: .userInitiated) {
+                        try WaveformSamples.read(url: request.url, start: request.start, count: request.count)
+                    }.value
+                    guard !Task.isCancelled, let loaded else { return }
+                    samples = loaded
                 }
             } else if failed {
                 Text("No waveform")
@@ -56,47 +88,136 @@ struct WaveformView: View {
         }
     }
 
-    /// The heat map when short-term loudness is known: one gradient stop per
-    /// bucket, at the same x the shape puts that bucket's peak. Otherwise
-    /// (a file under 3 s) the plain accent-to-gold gradient.
-    private func waveformFill(_ data: WaveformData) -> AnyShapeStyle {
-        if let map = data.loudness, map.shortTerm.count > 1 {
-            let n = CGFloat(map.shortTerm.count)
-            let stops = map.shortTerm.indices.map { i in
-                Gradient.Stop(
-                    color: LoudnessColorScale.color(relativeLU: map.relative(i), scheme: colorScheme),
-                    location: (CGFloat(i) + 0.5) / n
+    /// The lanes with everything drawn over them, and the pinch and scroll
+    /// that zoom them.
+    private func lanes(data: WaveformData, stereo: Bool, window: TimeWindow) -> some View {
+        let fill = waveformFill(data, window: window)
+        return Group {
+            if stereo {
+                VStack(spacing: 1) {
+                    channelView(data: data, channel: 0, label: "L", fill: fill, window: window)
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.12))
+                        .frame(height: 1)
+                    channelView(data: data, channel: 1, label: "R", fill: fill, window: window)
+                }
+            } else {
+                ZStack {
+                    dbGridLines
+                    WaveformLane(data: data, channel: 0, window: window, samples: samples, fill: fill)
+                }
+            }
+        }
+        .overlay {
+            if !findings.isEmpty {
+                FindingMarks(findings: findings, lanes: stereo ? 2 : 1, window: window)
+            }
+        }
+        .overlay {
+            if data.loudness != nil || playback != nil {
+                WaveformOverlay(map: data.loudness, playback: playback, loudestStart: loudestStart, findings: findings, window: window)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if data.loudness != nil { LoudnessLegend().padding(4) }
+        }
+        .background {
+            if let viewport, data.detail != nil {
+                WaveformScrollCatcher(
+                    onZoom: { factor, fraction in
+                        viewport.zoom(by: factor, around: viewport.visibleStart + fraction * viewport.visibleSpan)
+                        viewport.holdFollow = playback?.isPlaying == true
+                    },
+                    onPan: { points in
+                        guard laneWidth > 0 else { return }
+                        viewport.pan(by: points / laneWidth * viewport.visibleSpan)
+                        viewport.holdFollow = playback?.isPlaying == true
+                    },
+                    onSmartZoom: { fraction in
+                        if viewport.isZoomed {
+                            viewport.reset()
+                        } else {
+                            viewport.zoom(by: 0.125, around: fraction * viewport.duration)
+                            viewport.holdFollow = playback?.isPlaying == true
+                        }
+                    },
+                    isZoomed: { viewport.isZoomed }
                 )
             }
-            return AnyShapeStyle(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing))
         }
-        return AnyShapeStyle(LinearGradient(colors: [.brandAccent, Color(red: 0.918, green: 0.722, blue: 0.278)], startPoint: .leading, endPoint: .trailing))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { laneWidth = $0 }
     }
 
-    private func monoView(data: WaveformData) -> some View {
-        ZStack {
-            dbGridLines
-            WaveformShape(peaks: data.peaks)
-                .fill(waveformFill(data))
+    /// The stretch drawn: the viewport's window once zoomed, the whole file
+    /// otherwise.
+    private func timeWindow(_ data: WaveformData) -> TimeWindow {
+        let duration = data.detail?.duration ?? findings.duration ?? playback?.duration ?? 0
+        if let viewport, viewport.isZoomed, data.detail != nil {
+            return TimeWindow(start: viewport.visibleStart, span: viewport.visibleSpan)
         }
+        return TimeWindow(start: 0, span: duration)
     }
 
-    private func stereoView(data: WaveformData) -> some View {
-        let fill = waveformFill(data)
-        return VStack(spacing: 1) {
-            channelView(peaks: data.channelPeaks[0], label: "L", fill: fill)
-            Rectangle()
-                .fill(Color.primary.opacity(0.12))
-                .frame(height: 1)
-            channelView(peaks: data.channelPeaks[1], label: "R", fill: fill)
-        }
+    private struct FollowKey: Equatable {
+        let playing: Bool
+        let zoomed: Bool
     }
 
-    private func channelView(peaks: [Float], label: String, fill: AnyShapeStyle) -> some View {
+    private var followKey: FollowKey {
+        FollowKey(playing: playback?.isPlaying == true, zoomed: viewport?.isZoomed == true)
+    }
+
+    struct SampleRequest: Equatable {
+        let url: URL
+        let start: Int
+        let count: Int
+    }
+
+    /// The samples to read when the view is closer than one bin of the
+    /// detail to a point and the window it shows is not read yet: the window
+    /// and a half-window either side, on a half-window grid, so a small pan
+    /// reads nothing and a long one reads once per half-window.
+    private func sampleRequest(_ data: WaveformData) -> SampleRequest? {
+        guard let url, let detail = data.detail, let viewport, viewport.isZoomed, laneWidth > 0 else { return nil }
+        let rate = detail.sampleRate
+        let first = Int((viewport.visibleStart * rate).rounded(.down))
+        let last = Int((viewport.visibleEnd * rate).rounded(.up))
+        let frames = max(1, last - first)
+        guard Double(frames) / Double(laneWidth) < Double(detail.framesPerBin) else { return nil }
+        if let samples, samples.covers(url: url, start: first, end: min(last, detail.frameCount)) { return nil }
+        let grid = max(1, frames / 2)
+        let start = max(0, ((first - frames / 2) / grid) * grid)
+        return SampleRequest(url: url, start: start, count: 2 * frames + 2 * grid)
+    }
+
+    /// The heat map when short-term loudness is known: one gradient stop per
+    /// bucket in view, at that bucket's middle, and the colour at each edge.
+    /// Otherwise (a file under 3 s) the plain accent-to-gold gradient.
+    private func waveformFill(_ data: WaveformData, window: TimeWindow) -> Gradient {
+        guard let map = data.loudness, map.shortTerm.count > 1, map.bucketSeconds > 0, window.span > 0 else {
+            return Gradient(colors: [.brandAccent, Color(red: 0.918, green: 0.722, blue: 0.278)])
+        }
+        let n = map.shortTerm.count
+        func color(_ i: Int) -> Color {
+            LoudnessColorScale.color(relativeLU: map.relative(min(n - 1, max(0, i))), scheme: colorScheme)
+        }
+        let first = Int((window.start / map.bucketSeconds - 0.5).rounded(.up))
+        let last = Int((window.end / map.bucketSeconds - 0.5).rounded(.down))
+        var stops = [Gradient.Stop(color: color(Int(window.start / map.bucketSeconds)), location: 0)]
+        if first <= last {
+            for i in max(0, first)...min(n - 1, last) {
+                let location = ((Double(i) + 0.5) * map.bucketSeconds - window.start) / window.span
+                stops.append(Gradient.Stop(color: color(i), location: CGFloat(min(max(location, 0), 1))))
+            }
+        }
+        stops.append(Gradient.Stop(color: color(Int(window.end / map.bucketSeconds)), location: 1))
+        return Gradient(stops: stops)
+    }
+
+    private func channelView(data: WaveformData, channel: Int, label: String, fill: Gradient, window: TimeWindow) -> some View {
         ZStack(alignment: .topLeading) {
             dbGridLines
-            WaveformShape(peaks: peaks)
-                .fill(fill)
+            WaveformLane(data: data, channel: channel, window: window, samples: samples, fill: fill)
             Text(label)
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -107,7 +228,7 @@ struct WaveformView: View {
 
     // The dB scale column, drawn left of the waveform(s). In mono a single label set spans
     // the full canvas. In stereo the canvas is split into two stacked channel sections (see
-    // stereoView), so the label set is drawn once per section — each with Y positions
+    // lanes), so the label set is drawn once per section — each with Y positions
     // computed relative to that section's height — so L (top) and R (bottom) each get their
     // own 0 / −6 / −12 / −24 / −48 anchored to their own waveform. A single full-height set
     // would leave R with no label at its 0 dBFS (the canvas midpoint).
@@ -116,7 +237,7 @@ struct WaveformView: View {
             let h = geometry.size.height
             ZStack {
                 if sectionCount == 2 {
-                    // Match stereoView's VStack: two equal sections separated by a 1 px
+                    // Match the stereo lanes' VStack: two equal sections separated by a 1 px
                     // divider rect plus 1 px spacing on each side (3 px total).
                     let gap: CGFloat = 3
                     let sectionH = (h - gap) / 2
@@ -193,6 +314,104 @@ struct WaveformView: View {
     }
 }
 
+/// One channel's waveform over a stretch of time. From the detail: each
+/// pixel column's lowest and highest sample, signed, so clipping shows on the
+/// rail it hit. Closer than one bin of the detail to a point, from samples
+/// read from the file, and closer than two samples to a column, a line
+/// through the samples themselves. Without detail (previews), the overview's
+/// peaks across the whole width.
+private struct WaveformLane: View {
+    let data: WaveformData
+    let channel: Int
+    let window: TimeWindow
+    let samples: WaveformSamples?
+    let fill: Gradient
+
+    var body: some View {
+        if let detail = data.detail {
+            Canvas { context, size in
+                draw(detail: detail, in: &context, size: size)
+            }
+            .accessibilityHidden(true)
+        } else {
+            WaveformShape(peaks: channel < data.channelPeaks.count && data.channelCount >= 2 ? data.channelPeaks[channel] : data.peaks)
+                .fill(LinearGradient(gradient: fill, startPoint: .leading, endPoint: .trailing))
+        }
+    }
+
+    private func draw(detail: WaveformDetail, in context: inout GraphicsContext, size: CGSize) {
+        let w = Double(size.width)
+        let h = Double(size.height)
+        guard w > 0, h > 0, window.span > 0, detail.sampleRate > 0 else { return }
+        let scale = Double(context.environment.displayScale)
+        let columns = max(1, Int((w * scale).rounded()))
+        let f0 = window.start * detail.sampleRate
+        let f1 = window.end * detail.sampleRate
+        let framesPerPoint = (f1 - f0) / w
+        let mid = h / 2
+        let shading = GraphicsContext.Shading.linearGradient(fill, startPoint: .zero, endPoint: CGPoint(x: w, y: 0))
+        func y(_ v: Float) -> Double { mid - Double(min(max(v, -1), 1)) * mid }
+
+        let fromSamples: WaveformSamples? = {
+            guard framesPerPoint < Double(detail.framesPerBin), let samples,
+                  samples.covers(url: samples.url, start: Int(f0.rounded(.down)), end: min(Int(f1.rounded(.up)), detail.frameCount)),
+                  samples.channels.indices.contains(channel) else { return nil }
+            return samples
+        }()
+
+        if let s = fromSamples, (f1 - f0) / Double(columns) < 2 {
+            // Fewer than two samples a column: a line through the samples.
+            let values = s.channels[channel]
+            let i0 = max(s.startFrame, Int(f0.rounded(.down)))
+            let i1 = min(s.endFrame - 1, Int(f1.rounded(.up)))
+            guard i0 <= i1 else { return }
+            var line = Path()
+            for i in i0...i1 {
+                let point = CGPoint(x: (Double(i) - f0) / (f1 - f0) * w, y: y(values[i - s.startFrame]))
+                i == i0 ? line.move(to: point) : line.addLine(to: point)
+            }
+            context.stroke(line, with: shading, lineWidth: 1.25)
+            if w / (f1 - f0) >= 6 {
+                var dots = Path()
+                for i in i0...i1 {
+                    let x = (Double(i) - f0) / (f1 - f0) * w
+                    dots.addEllipse(in: CGRect(x: x - 1.5, y: y(values[i - s.startFrame]) - 1.5, width: 3, height: 3))
+                }
+                context.fill(dots, with: shading)
+            }
+            return
+        }
+
+        let (low, high) = fromSamples?.columns(channel: channel, start: f0, end: f1, count: columns)
+            ?? detail.columns(channel: channel, start: f0, end: f1, count: columns)
+        // At least a hairline in each column, so silence still reads as a line.
+        let minimum = 1 / scale
+        var tops = [Double](repeating: 0, count: columns)
+        var bottoms = [Double](repeating: 0, count: columns)
+        for c in 0..<columns {
+            var top = y(high[c])
+            var bottom = y(low[c])
+            if bottom - top < minimum {
+                let centre = (top + bottom) / 2
+                top = centre - minimum / 2
+                bottom = centre + minimum / 2
+            }
+            tops[c] = top
+            bottoms[c] = bottom
+        }
+        func x(_ c: Int) -> Double { (Double(c) + 0.5) / Double(columns) * w }
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: tops[0]))
+        for c in 0..<columns { path.addLine(to: CGPoint(x: x(c), y: tops[c])) }
+        path.addLine(to: CGPoint(x: w, y: tops[columns - 1]))
+        path.addLine(to: CGPoint(x: w, y: bottoms[columns - 1]))
+        for c in stride(from: columns - 1, through: 0, by: -1) { path.addLine(to: CGPoint(x: x(c), y: bottoms[c])) }
+        path.addLine(to: CGPoint(x: 0, y: bottoms[0]))
+        path.closeSubpath()
+        context.fill(path, with: shading)
+    }
+}
+
 /// What the analysis found in the file shown, for the waveform to draw.
 struct WaveformFindings: Equatable {
     var clipping: StretchReport?
@@ -244,17 +463,24 @@ struct WaveformFindings: Equatable {
 ///   a faint red wash, in the lane of the channel that clipped. A wash alone
 ///   reads as one more warm colour of the loudness heat map, whose loudest
 ///   stretches are orange already.
-/// - Dropouts: a red line the height of the lane, through the gap.
+/// - Dropouts: a red line the height of the lane, through the gap. Zoomed in
+///   far enough that the gap is wider than a few points, a faint red wash
+///   between a red line at each edge, so the gap itself shows.
 ///
 /// L and R lanes in a stereo view; the whole height for a mono file and for
 /// channels past the second, which the view draws no lane for. A mark is at
-/// least 2 pt wide, since a stretch can be a few samples of an hour. Under
-/// the overlay that takes clicks, so a click on a mark seeks there.
+/// least 2 pt wide, since a stretch can be a few samples of an hour. Only the
+/// stretches in the window shown are drawn. Under the overlay that takes
+/// clicks, so a click on a mark seeks there.
 private struct FindingMarks: View {
     let findings: WaveformFindings
     let lanes: Int
+    let window: TimeWindow
 
     private static let railHeight: CGFloat = 3
+    /// Dropouts up to this wide are drawn solid; wider ones as their edges.
+    private static let solidWidth: CGFloat = 4
+    private static let edgeWidth: CGFloat = 1.5
     /// stereoView: two equal lanes around a 1 pt divider with 1 pt of spacing
     /// either side.
     private static let laneGap: CGFloat = 3
@@ -278,8 +504,23 @@ private struct FindingMarks: View {
                     }
                 }
                 .fill(Color.meterCritical)
+                // A dropout is a line while it is narrow. Zoomed in until it
+                // is wider than a few points, a solid mark would hide the gap
+                // it marks, so it becomes a faint wash between two lines.
+                let gaps = laneRects(findings.dropouts, width: w, height: h)
                 Path { path in
-                    for r in laneRects(findings.dropouts, width: w, height: h) { path.addRect(r) }
+                    for r in gaps where r.width > Self.solidWidth { path.addRect(r) }
+                }
+                .fill(Color.meterCritical.opacity(0.15))
+                Path { path in
+                    for r in gaps {
+                        if r.width > Self.solidWidth {
+                            path.addRect(CGRect(x: r.minX, y: r.minY, width: Self.edgeWidth, height: r.height))
+                            path.addRect(CGRect(x: r.maxX - Self.edgeWidth, y: r.minY, width: Self.edgeWidth, height: r.height))
+                        } else {
+                            path.addRect(r)
+                        }
+                    }
                 }
                 .fill(Color.meterCritical.opacity(0.9))
             }
@@ -290,15 +531,15 @@ private struct FindingMarks: View {
 
     /// One rectangle per channel's stretch, the height of that channel's lane.
     private func laneRects(_ report: StretchReport?, width w: CGFloat, height h: CGFloat) -> [CGRect] {
-        guard let report, report.duration > 0, w > 0 else { return [] }
+        guard let report, window.span > 0, w > 0 else { return [] }
         let laneHeight = lanes == 2 ? (h - Self.laneGap) / 2 : h
         var rects: [CGRect] = []
         for (channel, stretches) in report.channels.enumerated() {
             let lane: CGFloat? = lanes == 2 && channel < 2 ? CGFloat(channel) : nil
             let top = lane.map { $0 * (laneHeight + Self.laneGap) } ?? 0
             let height = lane == nil ? h : laneHeight
-            for stretch in stretches {
-                rects.append(span(stretch, duration: report.duration, width: w, top: top, height: height))
+            for stretch in stretches where inView(stretch) {
+                rects.append(span(stretch, width: w, top: top, height: height))
             }
         }
         return rects
@@ -306,13 +547,17 @@ private struct FindingMarks: View {
 
     /// One rectangle per stretch of a report made on the channels together.
     private func wholeHeightRects(_ report: StretchReport?, width w: CGFloat, height h: CGFloat) -> [CGRect] {
-        guard let report, report.duration > 0, w > 0 else { return [] }
-        return report.stretches.map { span($0, duration: report.duration, width: w, top: 0, height: h) }
+        guard let report, window.span > 0, w > 0 else { return [] }
+        return report.stretches.filter(inView).map { span($0, width: w, top: 0, height: h) }
     }
 
-    private func span(_ stretch: AudioStretch, duration: TimeInterval, width w: CGFloat, top: CGFloat, height: CGFloat) -> CGRect {
-        let x0 = CGFloat(stretch.start / duration) * w
-        let x1 = CGFloat(stretch.end / duration) * w
+    private func inView(_ stretch: AudioStretch) -> Bool {
+        stretch.end >= window.start && stretch.start <= window.end
+    }
+
+    private func span(_ stretch: AudioStretch, width w: CGFloat, top: CGFloat, height: CGFloat) -> CGRect {
+        let x0 = CGFloat(window.x(at: stretch.start, width: Double(w)))
+        let x1 = CGFloat(window.x(at: stretch.end, width: Double(w)))
         let width = max(2, x1 - x0)
         return CGRect(x: (x0 + x1 - width) / 2, y: top, width: width, height: height)
     }
@@ -358,6 +603,7 @@ private struct WaveformOverlay: View {
     let playback: PlaybackController?
     let loudestStart: TimeInterval?
     var findings = WaveformFindings()
+    let window: TimeWindow
     @State private var hoverX: CGFloat?
 
     var body: some View {
@@ -380,26 +626,29 @@ private struct WaveformOverlay: View {
                     }
                     .onTapGesture(coordinateSpace: .local) { point in
                         guard let playback, w > 0 else { return }
-                        playback.seek(toFraction: Double(point.x / w))
+                        playback.seek(to: window.time(atX: Double(point.x), width: Double(w)))
                     }
                     .accessibilityHidden(true)
                 if let playback {
-                    Playhead(playback: playback, width: w, height: h)
+                    Playhead(playback: playback, window: window, width: w, height: h)
                 }
                 if let map, let hottest = map.hottestBucket {
-                    loudestMarker
-                        .offset(x: (CGFloat(hottest) + 0.5) / CGFloat(map.shortTerm.count) * w - 9)
+                    let x = CGFloat(window.x(at: (Double(hottest) + 0.5) * map.bucketSeconds, width: Double(w)))
+                    if x >= 0, x <= w {
+                        loudestMarker.offset(x: x - 9)
+                    }
                 }
                 if let map, let x = hoverX, w > 0 {
+                    let time = window.time(atX: Double(x), width: Double(w))
                     let n = map.shortTerm.count
-                    let bucket = min(n - 1, max(0, Int(x / w * CGFloat(n))))
+                    let bucket = min(n - 1, max(0, Int(time / map.bucketSeconds)))
                     let flip = x > w / 2
                     Rectangle()
                         .fill(Color.primary.opacity(0.45))
                         .frame(width: 1, height: h)
                         .position(x: x, y: h / 2)
                         .allowsHitTesting(false)
-                    readout(map: map, bucket: bucket, notes: notes(atX: x, width: w))
+                    readout(map: map, bucket: bucket, time: time, secondsPerPoint: window.span / Double(w), notes: notes(atX: x, width: w))
                         .frame(width: w, height: h, alignment: flip ? .topTrailing : .topLeading)
                         .offset(x: flip ? -(w - x) - 6 : x + 6, y: 14)
                         .allowsHitTesting(false)
@@ -431,15 +680,17 @@ private struct WaveformOverlay: View {
     /// What the findings say about the place under the pointer. A mark is
     /// drawn at least 2 pt wide, so anything within 1 pt either side counts.
     private func notes(atX x: CGFloat, width w: CGFloat) -> [String] {
-        guard let duration = findings.duration, w > 0 else { return [] }
-        let secondsPerPoint = duration / Double(w)
-        return findings.notes(at: Double(x / w) * duration, tolerance: secondsPerPoint)
+        guard findings.duration != nil, w > 0 else { return [] }
+        let secondsPerPoint = window.span / Double(w)
+        return findings.notes(at: window.time(atX: Double(x), width: Double(w)), tolerance: secondsPerPoint)
     }
 
-    private func readout(map: LoudnessMap, bucket: Int, notes: [String]) -> some View {
+    /// The time under the pointer, to about a point of the view: whole
+    /// seconds for the whole file, down to milliseconds zoomed in.
+    private func readout(map: LoudnessMap, bucket: Int, time seconds: TimeInterval, secondsPerPoint: Double, notes: [String]) -> some View {
         let lufs = map.shortTerm[bucket]
         let rel = map.relative(bucket)
-        let time = ClockTime.string(Double(bucket) * map.bucketSeconds)
+        let time = TimeRulerScale.label(seconds, secondsPerPoint: secondsPerPoint)
         // Pauses read −120 LUFS or so; below −70 there is nothing to measure.
         // "silent for …" says it already when the pointer is in a silence.
         let silentNote = notes.contains { $0.hasPrefix("silent") }
@@ -476,21 +727,25 @@ private struct LoudnessLegend: View {
 }
 
 /// The line where playback stands, drawn while it plays or once it has moved
-/// from the start. It reads the live position every frame while playing.
+/// from the start. It reads the live position every frame while playing, and
+/// draws nothing while the playhead is outside a zoomed window.
 private struct Playhead: View {
     let playback: PlaybackController
+    let window: TimeWindow
     let width: CGFloat
     let height: CGFloat
 
     var body: some View {
         if playback.isPlaying || playback.anchor > 0 {
             TimelineView(.animation(paused: !playback.isPlaying)) { _ in
-                let duration = playback.duration
-                let x = duration > 0 ? CGFloat(playback.currentTime() / duration) * width : 0
+                let x = CGFloat(window.x(at: playback.currentTime(), width: Double(width)))
+                // Out of the window when zoomed: drawn nowhere, rather than
+                // pinned to an edge where it would mark the wrong time.
                 Rectangle()
                     .fill(Color.primary.opacity(0.9))
                     .frame(width: 1.5, height: height)
                     .position(x: min(max(0.75, x), width - 0.75), y: height / 2)
+                    .opacity(x >= -1 && x <= width + 1 ? 1 : 0)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

@@ -10,6 +10,9 @@ struct WaveformData: Sendable, Equatable {
     /// Short-term loudness per bucket, for the heat-map colouring. nil until
     /// the stats pass has measured it, or for a file shorter than 3 s.
     var loudness: LoudnessMap? = nil
+    /// The finer, signed peaks the waveform zooms into. nil where nothing
+    /// measured them (previews and tests), which leaves the waveform unzoomable.
+    var detail: WaveformDetail? = nil
 }
 
 /// vDSP-accelerated engine for waveform bucketing: per-channel bucket peaks via
