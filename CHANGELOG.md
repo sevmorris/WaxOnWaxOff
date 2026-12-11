@@ -4,6 +4,10 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.21.0] — 2026-12-10
+
+The waveform zooms, down to the single samples, and follows playback. MP3s are encoded with LAME 4.1.
+
 **Added**
 - **Zoom the waveform.** Pinch on the trackpad, or hold ⌘ and scroll, to zoom in or out at the pointer; a two-finger double-tap zooms in, or shows the whole file again. The View menu has **Zoom In** (⌘=), **Zoom Out** (⌘−) and **Show Whole File** (⌘0), which zoom at the playhead when it is in view. At the closest zoom 10 ms fills the waveform and each sample shows, so the flat top of a clipped wave or the gap of a dropout is there to see. A two-finger swipe or a mouse's scroll wheel moves along the file. Both modes have it.
 - **A time ruler and a small view of the whole file** show under a zoomed waveform. A box in the small view marks what the waveform shows: drag it, or click elsewhere in the small view, to move. The hover readout gives the time to the precision of the zoom, down to milliseconds.
