@@ -30,7 +30,7 @@ mkdir -p "$CORPUS"
 # "stereo" fixture that is really dual-mono — passing every gate while testing
 # nothing. Fewer than two distinct installed voices => INCOMPLETE, never a fallback.
 VOICE_PREFS="Alex Samantha Daniel Albert Fred Karen Moira Tessa Serena Allison"
-avail() { say -v '?' 2>/dev/null | awk '{print $1}' | grep -qx "$1"; }
+avail() { grep -qx "$1" < <(say -v '?' 2>/dev/null | awk '{print $1}'); }
 V1=""; V2=""
 for v in $VOICE_PREFS; do
     if avail "$v"; then
