@@ -790,8 +790,8 @@
   <!-- WaxOff Mode -->
   <section id="waxoff-overview">
     <h2>WaxOff Mode <span class="mode-badge mode-waxoff">WaxOff</span></h2>
-    <p>WaxOff finalizes your edited podcast mix for distribution. It applies phase rotation (200 Hz allpass) for headroom recovery, EBU R128 loudness normalization, and a 2× oversampled brick-wall limiter as a true-peak safety backstop. It delivers 24-bit WAV, MP3, or both, ready to upload to your podcast host.</p>
-    <p>WaxOff assumes your mix is already balanced and edited. It normally applies a single linear gain adjustment from loudnorm to hit the target loudness — no compression, no changes to stereo image. If the loudness range of the mix is more than the internal setting of 9 LU, loudnorm applies dynamic normalization instead. The delivered file is then below the target. Phase rotation is applied unconditionally as a transparent crest-factor reduction. The brick-wall limiter only engages when inter-sample peaks slip past loudnorm's TP analysis; on a well-mixed source it leaves the audio untouched. See the <a href="theory.html#phase-rotation">Theory of Operation</a> for detail. If your mix sounds right, WaxOff just makes it loud enough and packages it for delivery.</p>
+    <p>WaxOff finalizes your edited podcast mix for distribution. It applies phase rotation (200 Hz allpass) for headroom recovery, EBU R128 loudness normalization, and an oversampled brick-wall limiter that holds your true-peak ceiling. It delivers 24-bit WAV, MP3, or both, ready to upload to your podcast host.</p>
+    <p>WaxOff assumes your mix is already balanced and edited. It applies one constant gain to the whole file to hit the target loudness — no compression, no changes to stereo image. Phase rotation is applied unconditionally as a transparent crest-factor reduction. The brick-wall limiter only engages when the gain would put a peak above your ceiling, and then only on that peak; when every peak stays below it, the limiter leaves the audio untouched. See the <a href="theory.html#phase-rotation">Theory of Operation</a> for detail. If your mix sounds right, WaxOff just makes it loud enough and packages it for delivery.</p>
 
     <h3>Quick Start</h3>
     <ol>
@@ -913,25 +913,25 @@
 
   <section id="waxoff-pipeline">
     <h2>WaxOff Processing Pipeline <span class="mode-badge mode-waxoff">WaxOff</span></h2>
-    <p>WaxOff uses the FFmpeg <code>loudnorm</code> filter in a pipeline of two passes. This is the only correct way to apply EBU R128 linear normalization.</p>
+    <p>WaxOff uses a pipeline of two passes. The first pass measures the full file. The second pass applies the gain that the measurement gives.</p>
 
     <ol class="pipeline">
       <li>
         <div>
           <strong>Analysis Pass</strong>
-          <span>A 200 Hz allpass filter for phase rotation goes before the FFmpeg <code>loudnorm</code> filter. The <code>loudnorm</code> filter measures the integrated loudness (I), the true peak (TP), and the loudness range (LRA) of the full file. The allpass filter runs first. Thus the TP measurement shows the peak budget after the rotation. The measured values go to the next pass.</span>
+          <span>A 200 Hz allpass filter for phase rotation goes before the FFmpeg <code>loudnorm</code> filter. The <code>loudnorm</code> filter measures the integrated loudness (I), the true peak (TP), and the loudness range (LRA) of the full file. The allpass filter runs first. Thus the TP measurement shows the peak budget after the rotation. The app uses the filter only to measure. The measured values go to the next pass.</span>
         </div>
       </li>
       <li>
         <div>
           <strong>Normalization Pass</strong>
-          <span>The same filter chain runs again with <code>linear=true</code> and the measured values from pass 1. The 200 Hz allpass filter runs here also. Thus the rendered output agrees with the measurement. This usually applies one precise linear gain. There is no compression and no change to the stereo image. If the loudness range of the mix is more than the configured LRA, loudnorm applies dynamic normalization for that file instead. The output is stereo (2 channels) by default. WaxOff upmixes a mono input to dual-mono at the start of the filter chain. Thus both passes measure and normalize the stereo signal. If you select mono delivery, WaxOff does not do the upmix and both passes run on the single native channel.</span>
+          <span>The app calculates the one gain that moves the integrated loudness to the target. FFmpeg applies that gain to the full file. The 200 Hz allpass filter runs here also. Thus the rendered output agrees with the measurement. There is no compression and no change to the stereo image. The quiet parts and the loud parts stay as far apart as they were. If the loudness range of the mix is more than 9 LU, the Console tells you. To bring the parts closer together, level the mix before you use WaxOff. The output is stereo (2 channels) by default. WaxOff upmixes a mono input to dual-mono at the start of the filter chain. Thus both passes measure and normalize the stereo signal. If you select mono delivery, WaxOff does not do the upmix and both passes run on the single native channel.</span>
         </div>
       </li>
       <li>
         <div>
           <strong>Brick-Wall Limiter</strong>
-          <span>A 2× oversampled true-peak limiter runs after loudnorm. Its ceiling is your true-peak target. The limiter is a safety backstop. It catches the inter-sample peaks that the loudnorm linear-mode TP analysis did not find. On a well-mixed source the limiter does not operate. The output is a 24-bit WAV file at the target sample rate. If an output file is larger than 4 GB (approximately 4 hours of stereo at 48 kHz), WaxOff writes it as RF64, the version of WAV for large files. The name still ends in <code>.wav</code>.</span>
+          <span>An oversampled true-peak limiter runs after the gain. Its ceiling is your true-peak target. If the gain keeps all the peaks below the ceiling, the limiter does not change the audio. If a peak would go past the ceiling, the limiter decreases that peak and does not change the rest of the file. The output can then be slightly below the target. If the limiter must decrease a peak by more than 3 dB, the Console tells you. A lower target then gives a better result. The output is a 24-bit WAV file at the target sample rate. If an output file is larger than 4 GB (approximately 4 hours of stereo at 48 kHz), WaxOff writes it as RF64, the version of WAV for large files. The name still ends in <code>.wav</code>.</span>
         </div>
       </li>
       <li>

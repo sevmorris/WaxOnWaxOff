@@ -9,7 +9,6 @@ enum OutputMode: String, Codable, CaseIterable {
 struct WaxOffSettings: Codable, Equatable, Sendable {
     var targetLUFS: Double = -18
     var truePeak: Double = -1.0
-    var lra: Double = 9.0
     var outputMode: OutputMode = .both
     var mp3Bitrate: Int = 160
     var sampleRate: Int = 44100
@@ -34,13 +33,8 @@ struct WaxOffSettings: Codable, Equatable, Sendable {
 
     static func load(from defaults: UserDefaults = .app) -> WaxOffSettings {
         guard let data = defaults.data(forKey: storageKey),
-              var settings = try? JSONDecoder().decode(WaxOffSettings.self, from: data)
+              let settings = try? JSONDecoder().decode(WaxOffSettings.self, from: data)
         else { return WaxOffSettings() }
-        // LRA was never user-configurable; anyone with the prior 11.0 default
-        // gets bumped to the new 9.0 default automatically.
-        if settings.lra == 11.0 {
-            settings.lra = 9.0
-        }
         return settings
     }
 
@@ -69,7 +63,6 @@ extension WaxOffSettings {
         self.init(
             targetLUFS:          try c.decodeIfPresent(Double.self,     forKey: .targetLUFS)         ?? d.targetLUFS,
             truePeak:            try c.decodeIfPresent(Double.self,     forKey: .truePeak)            ?? d.truePeak,
-            lra:                 try c.decodeIfPresent(Double.self,     forKey: .lra)                 ?? d.lra,
             outputMode:          try c.decodeIfPresent(OutputMode.self, forKey: .outputMode)          ?? d.outputMode,
             mp3Bitrate:          try c.decodeIfPresent(Int.self,        forKey: .mp3Bitrate)          ?? d.mp3Bitrate,
             sampleRate:          try c.decodeIfPresent(Int.self,        forKey: .sampleRate)          ?? d.sampleRate,

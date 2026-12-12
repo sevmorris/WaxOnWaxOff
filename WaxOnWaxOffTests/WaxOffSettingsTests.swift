@@ -23,22 +23,16 @@ final class WaxOffSettingsTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func testLoadMigratesLegacyLRA() throws {
-        var settings = WaxOffSettings()
-        settings.lra = 11.0
-        let data = try JSONEncoder().encode(settings)
+    /// Versions before 2.23 stored an `lra`, which nothing reads now.
+    func testLoadsSettingsThatStillHoldALoudnessRange() throws {
+        let data = Data(#"{"targetLUFS":-16,"truePeak":-2,"lra":11,"outputMode":"WAV"}"#.utf8)
         scratch.defaults.set(data, forKey: storageKey)
 
-        XCTAssertEqual(WaxOffSettings.load(from: scratch.defaults).lra, 9.0)
-    }
-
-    func testLoadPreservesCustomLRA() throws {
-        var settings = WaxOffSettings()
-        settings.lra = 7.0
-        let data = try JSONEncoder().encode(settings)
-        scratch.defaults.set(data, forKey: storageKey)
-
-        XCTAssertEqual(WaxOffSettings.load(from: scratch.defaults).lra, 7.0)
+        var expected = WaxOffSettings()
+        expected.targetLUFS = -16
+        expected.truePeak = -2
+        expected.outputMode = .wav
+        XCTAssertEqual(WaxOffSettings.load(from: scratch.defaults), expected)
     }
 
     func testLooksLikeWaxOffDeliveryMatchesOutputNaming() {

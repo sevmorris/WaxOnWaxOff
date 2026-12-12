@@ -8,8 +8,8 @@ enum FFmpegFilters {
     /// Used for both intermediate hops and final-export resamples. No dither is applied:
     /// all outputs are 24-bit PCM, which involves no word-length reduction and therefore
     /// requires no dithering.
-    nonisolated static func aresample(to rate: Int) -> String {
-        "aresample=\(rate):filter_size=512:cutoff=0.97:phase_shift=10"
+    nonisolated static func aresample(to rate: Int, filterSize: Int = 512) -> String {
+        "aresample=\(rate):filter_size=\(filterSize):cutoff=0.97:phase_shift=10"
     }
 
     /// Goes first in every chain that reads a source. FFmpeg runs `highpass` and
@@ -30,6 +30,33 @@ enum FFmpegFilters {
     /// scaling whatever the format.
     nonisolated static func downmix(to layout: String) -> String {
         "aresample=ochl=\(layout):rematrix_maxval=1.0"
+    }
+
+    /// One gain for the whole file, in 64-bit float.
+    nonisolated static func gain(dB: Double) -> String {
+        "volume=\(String(format: "%.6f", dB))dB:precision=double"
+    }
+
+    /// The limiter that holds a WaxOff WAV at its true-peak ceiling: oversampled
+    /// twice, so that it sees most of the peaks between samples.
+    ///
+    /// `alimiter` clips what its attack does not catch, and the resample back to
+    /// `sampleRate` then lifts some peaks over the ceiling again, by up to
+    /// 1.4 dB on sharp, bright transients. When the limiter has real work to do
+    /// (`isLimiting`), a second one at four times the rate takes those off. It
+    /// is left out otherwise, since it has nothing to do and takes time. Its
+    /// resamples use a smaller filter, which is four times as fast and differs
+    /// from the large one only above 20 kHz, and `latency=1` takes out the 5 ms
+    /// its attack would otherwise add to the first one's.
+    nonisolated static func truePeakLimiter(ceilingDB: Double, sampleRate: Int, isLimiting: Bool) -> String {
+        let limit = limiterCeilingAmplitude(dBFS: ceilingDB)
+        func stage(oversampling: Int, filterSize: Int, options: String = "") -> String {
+            "\(aresample(to: sampleRate * oversampling, filterSize: filterSize)),"
+                + "alimiter=limit=\(limit):attack=5:release=50:level=disabled\(options),"
+                + aresample(to: sampleRate, filterSize: filterSize)
+        }
+        let first = stage(oversampling: 2, filterSize: 512)
+        return isLimiting ? first + "," + stage(oversampling: 4, filterSize: 128, options: ":latency=1") : first
     }
 
     /// Muxer options for every WAV the app writes. A plain WAV's sizes are

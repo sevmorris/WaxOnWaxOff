@@ -282,43 +282,26 @@ actor DeliveryProcessor {
         let outputStem = allocatedURL.deletingPathExtension().lastPathComponent
         let lufs = Self.formatNumber(settings.targetLUFS)
         let tp = String(format: "%.1f", settings.truePeak)
-        let lra = Self.formatNumber(settings.lra)
 
         onLog?("▶ \(url.lastPathComponent)", .info)
-        onLog?("  target: \(lufs) LUFS  |  TP \(tp) dBTP  |  LRA \(lra) LU", .verbose)
+        onLog?("  target: \(lufs) LUFS  |  TP \(tp) dBTP", .verbose)
         onLog?("  phase rotation: 200 Hz allpass (always applied)", .verbose)
         // Phase 1: Analyze loudness
         onPhase?("Analyzing loudness…")
         try Task.checkCancellation()
-        onLog?("  loudnorm: analyzing…", .verbose)
-        let measurements = try await analyzeAudio(ffmpeg: ffmpeg, input: url, settings: settings, upmixToStereo: upmixToStereo, fileDuration: fileDuration)
+        onLog?("  measuring loudness and true peak…", .verbose)
+        let measurements = try await analyzeAudio(ffmpeg: ffmpeg, input: url, upmixToStereo: upmixToStereo, fileDuration: fileDuration)
         if let m = measurements {
             onLog?("  \(m.formattedSummary)", .info)
-            onLog?(String(format: "  offset: %.2f dB  |  thresh %.1f LUFS", m.targetOffset, m.inputThresh), .verbose)
-            // The gain the target implies. Not `targetOffset` — that is loudnorm's
-            // residual correction (forwarded as `offset=`, and printed on the line
-            // above), which stays near zero however far the source sits from the
-            // target. Using it here reported "Δ -0.0 dB applied" beside a 7 dB move
-            // and left the large-gain guard below unable to fire at all. WaxOn
-            // computes the same figure the same way in AudioProcessor.
-            let gainDB = settings.targetLUFS - m.inputI
+            let gainDB = m.gain(toReach: settings.targetLUFS)
             if abs(gainDB) > 12.0 {
                 onLog?(String(format: "⚠ Large gain change (%+.1f dB) — verify the source level and output before delivery.",
                               gainDB), .info)
             }
             onLog?(String(format: "  Δ %+.1f dB applied  |  %.1f LUFS → %.0f LUFS",
                           gainDB, m.inputI, settings.targetLUFS), .info)
-            // Detection only — changes nothing about the pass-2 filter built
-            // below. loudnorm treats linear=true as a request it may refuse; the
-            // pass-1 measurements are enough to predict the refusal, so say so
-            // rather than delivering a quietly range-compressed file with no
-            // explanation.
-            if let warning = m.dynamicFallbackWarning(
-                targetLUFS: settings.targetLUFS,
-                truePeakDB: settings.truePeak,
-                lra: settings.lra
-            ) {
-                onLog?(warning, .info)
+            for line in m.advice(targetLUFS: settings.targetLUFS, ceiling: settings.truePeak) {
+                onLog?(line, .info)
             }
         } else {
             onLog?("⚠ Input is silent or near-silent — loudness normalization skipped.", .info)
@@ -327,7 +310,10 @@ actor DeliveryProcessor {
         // Phase 2: Render WAV
         onPhase?("Normalizing…")
         try Task.checkCancellation()
-        onLog?("  loudnorm: normalizing…", .verbose)
+        let peakExcess = measurements?.peakExcess(targetLUFS: settings.targetLUFS, ceiling: settings.truePeak) ?? 0
+        onLog?(peakExcess > 0
+            ? String(format: "  limiter: takes up to %.1f dB off the highest peaks", peakExcess)
+            : "  limiter: the peaks stay under the ceiling", .verbose)
         onLog?("  limiter: 2× oversample (\(settings.sampleRate * 2) Hz)  |  ceiling \(tp) dBTP  |  attack 5 ms  |  release 50 ms", .verbose)
         let wavTempURL = FileManager.waxonTempDirectory.appendingPathComponent("\(outputStem).\(UUID().uuidString.prefix(8)).wav")
         let wavFinalURL = outputDir.appendingPathComponent("\(outputStem).wav")
@@ -340,7 +326,7 @@ actor DeliveryProcessor {
         // throwing render would otherwise stay in temp until the app quit.
         defer { try? FileManager.default.removeItem(at: wavTempURL) }
 
-        let (normalizationType, readLog) = try await renderWAV(
+        let readLog = try await renderWAV(
             ffmpeg: ffmpeg,
             input: url,
             output: wavTempURL,
@@ -363,32 +349,6 @@ actor DeliveryProcessor {
         )
         if let sourceIssue {
             onLog?(sourceIssue.logMessage(filename: url.lastPathComponent), .info)
-        }
-
-        // What pass 2 actually did. The warning above predicts this from the
-        // pass-1 measurements; this is loudnorm reporting it after the fact.
-        if let normalizationType {
-            onLog?("  loudnorm: applied \(normalizationType) normalization", .verbose)
-
-            // Cross-check the prediction against the ground truth. Log only —
-            // never assert, and never fail on a mismatch.
-            //
-            // Agreement is expected for sources of 3 seconds or more. Below
-            // that, af_loudnorm.c:446-461 forces linear mode from the
-            // short-first-frame path, bypassing the init() predicate that
-            // predictsLinearMode models — so a sub-3s file disagreeing is
-            // correct behaviour on both sides, not a defect to be fixed.
-            if let m = measurements {
-                let predictedLinear = m.predictsLinearMode(
-                    targetLUFS: settings.targetLUFS,
-                    truePeakDB: settings.truePeak,
-                    lra: settings.lra
-                ) == nil
-                let actualLinear = normalizationType == "linear"
-                if predictedLinear != actualLinear {
-                    onLog?("  loudnorm: predicted \(predictedLinear ? "linear" : "dynamic"), applied \(normalizationType)", .verbose)
-                }
-            }
         }
 
         guard FileManager.default.fileExists(atPath: wavTempURL.path) else {
@@ -454,7 +414,7 @@ actor DeliveryProcessor {
                 // ef58d71 and dev/perf-2026-07/meter-agreement.md for the
                 // full evidence table. Do not "unify" the two verification paths.
                 verifications.append { [ffmpeg] in
-                    await self.verifyDelivered(ffmpeg: ffmpeg, output: mp3FinalURL, settings: settings, fileDuration: renderedDuration, onLog: onLog)
+                    await self.verifyDelivered(ffmpeg: ffmpeg, output: mp3FinalURL, fileDuration: renderedDuration, onLog: onLog)
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -477,8 +437,6 @@ actor DeliveryProcessor {
     // MARK: - Private
 
     /// Whole numbers render without a decimal ("9"), fractions render with one ("9.5").
-    /// Used for both display strings and FFmpeg filter parameters — `loudnorm`
-    /// accepts either form.
     /// Uses no instance state, and `deliveredStem` — which the metadata sheet
     /// calls from the main actor — needs it, so it is `nonisolated static`.
     private nonisolated static func formatNumber(_ value: Double) -> String {
@@ -521,38 +479,36 @@ actor DeliveryProcessor {
         return n
     }
 
-    /// What both passes do to the source before loudnorm. One definition, since
-    /// pass 1's measurements only fit pass 2 when the two are the same.
+    /// What both passes do to the source before anything else. One definition,
+    /// since the gain only fits the render when pass 1 measured the same audio.
     private nonisolated static func sourceFilters(upmixToStereo: Bool) -> String {
         let upmix = upmixToStereo ? "pan=stereo|c0=c0|c1=c0," : ""
         return "\(FFmpegFilters.floatInput),\(upmix)\(FFmpegFilters.phaseRotation)"
     }
 
+    /// `loudnorm` as a meter. Its targets only shape the audio it passes on,
+    /// which both callers throw away, so they are left at their defaults.
+    private nonisolated static let measurementFilter = "loudnorm=print_format=json"
+
     /// Returns nil if the analysis ran but the input was silent / near-silent
-    /// (loudnorm reports -inf / inf measurements that pass 2 cannot consume).
+    /// (loudnorm reports -inf, which gives no gain to apply).
     /// Throws only on actual ffmpeg or JSON parsing failures.
     ///
-    /// Sample-rate assumption: pass-1 (this analysis) and pass-2 (renderWAV) both operate
-    /// on the source file at its native sample rate — neither resamples before loudnorm.
-    /// They match coincidentally (not by explicit coordination). Any future change to
-    /// renderWAV that inserts a pre-loudnorm resample MUST add the same resample here to
-    /// keep the measured_I / offset values valid for the new rate.
+    /// Both passes work at the source's own sample rate up to the gain. A
+    /// resample added before it in renderWAV has to be added here too, or the
+    /// measurements are of different audio.
     private func analyzeAudio(
         ffmpeg: String,
         input: URL,
-        settings: WaxOffSettings,
         upmixToStereo: Bool,
         fileDuration: TimeInterval?
     ) async throws -> LoudnormMeasurements? {
-        let lufs = Self.formatNumber(settings.targetLUFS)
-        let tp   = String(format: "%.1f", settings.truePeak)
-        let lra  = Self.formatNumber(settings.lra)
-        // A mono source delivered as stereo is upmixed to dual-mono first so loudnorm
+        // A mono source delivered as stereo is upmixed to dual-mono first so the filter
         // measures the stereo signal — matching what renderWAV will produce. (Skipped
         // for true mono delivery, where both passes operate on the native single channel.)
-        // Phase rotation runs next so loudnorm's TP measurement reflects the post-rotation
-        // waveform; without that the pass-2 gain correction overshoots target.
-        let filterChain = "\(Self.sourceFilters(upmixToStereo: upmixToStereo)),loudnorm=I=\(lufs):TP=\(tp):LRA=\(lra):print_format=json"
+        // Phase rotation runs next so the true-peak measurement reflects the post-rotation
+        // waveform, which is the one the limiter will see.
+        let filterChain = "\(Self.sourceFilters(upmixToStereo: upmixToStereo)),\(Self.measurementFilter)"
 
         let args = [
             "-hide_banner", "-nostats", "-y",
@@ -628,11 +584,10 @@ actor DeliveryProcessor {
     private func verifyDelivered(
         ffmpeg: String,
         output: URL,
-        settings: WaxOffSettings,
         fileDuration: TimeInterval?,
         onLog: (@Sendable (String, LogLevel) -> Void)?
     ) async {
-        guard let m = await measureOutput(ffmpeg: ffmpeg, output: output, settings: settings, fileDuration: fileDuration) else {
+        guard let m = await measureOutput(ffmpeg: ffmpeg, output: output, fileDuration: fileDuration) else {
             onLog?("  could not verify \(output.lastPathComponent) — output loudness/true-peak not measured", .verbose)
             return
         }
@@ -642,23 +597,17 @@ actor DeliveryProcessor {
     }
 
     /// Loudnorm analysis pass over a finished output file, reusing the same
-    /// capture + JSON parsing path as the pre-render analysis. The target
-    /// params don't affect the reported `input_*` values, so any valid
-    /// loudnorm call returns the output's own integrated loudness / true peak.
+    /// capture + JSON parsing path as the pre-render analysis.
     /// Returns nil if the pass or parse fails.
     private func measureOutput(
         ffmpeg: String,
         output: URL,
-        settings: WaxOffSettings,
         fileDuration: TimeInterval?
     ) async -> LoudnormMeasurements? {
-        let lufs = Self.formatNumber(settings.targetLUFS)
-        let tp   = String(format: "%.1f", settings.truePeak)
-        let lra  = Self.formatNumber(settings.lra)
         let args = [
             "-hide_banner", "-nostats", "-y",
             "-i", output.path, "-map", "0:a:0",
-            "-af", "loudnorm=I=\(lufs):TP=\(tp):LRA=\(lra):print_format=json",
+            "-af", Self.measurementFilter,
             "-f", "null", "-"
         ]
         guard let stderr = try? await FFmpegRunner.capture(exe: ffmpeg, args: args, fileDuration: fileDuration),
@@ -668,13 +617,8 @@ actor DeliveryProcessor {
         return m
     }
 
-    /// Renders the delivery WAV and returns loudnorm's own `normalization_type`
-    /// — `"linear"` or `"dynamic"`, verbatim from the pass-2 JSON block. Returns
-    /// nil when loudnorm did not run (silent input, so no measurements) or when
-    /// the block could not be parsed.
-    ///
-    /// This is what pass 2 actually did, as opposed to what
-    /// `predictsLinearMode` says it will do from the pass-1 measurements.
+    /// Renders the delivery WAV: the source filters, one gain for the whole
+    /// file, and the limiter. Returns FFmpeg's log, for `SourceIssue`.
     private func renderWAV(
         ffmpeg: String,
         input: URL,
@@ -684,47 +628,26 @@ actor DeliveryProcessor {
         outputChannelCount: Int,
         measurements: LoudnormMeasurements?,
         fileDuration: TimeInterval?
-    ) async throws -> (normalizationType: String?, readLog: String) {
+    ) async throws -> String {
         // A mono source delivered as stereo is upmixed to dual-mono first — matching the
-        // analyzeAudio filter chain so measured_I / offset remain valid for the stereo
-        // signal. (Skipped for true mono delivery; both passes then use the native channel.)
-        // Phase rotation always runs. Loudnorm only runs when measurements
-        // are available — silent inputs skip it to avoid pass-2 errors.
-        var filterChain = Self.sourceFilters(upmixToStereo: upmixToStereo)
-        // NOTE: loudnorm pass-2 runs at the source file's native sample rate — no pre-loudnorm
-        // resample in this filter chain. If you add one here, update analyzeAudio to apply the
-        // same resample before its pass-1 analysis so measured_I / offset remain valid.
+        // analyzeAudio filter chain, so the gain fits the stereo signal. (Skipped for
+        // true mono delivery; both passes then use the native channel.)
+        // Silent inputs have no measurements and get no gain.
+        var filters = [Self.sourceFilters(upmixToStereo: upmixToStereo)]
         if let m = measurements {
-            // print_format=json is appended here rather than inside
-            // linearPassFilter: that builder is shared with WaxOn, where it is
-            // fused into the loudnorm+limiter chain whose exact filter string
-            // AudioProcessorIntegrationTests asserts against. Keeping the option
-            // at this call site holds the change to WaxOff.
-            //
-            // loudnorm defaults print_format to NONE, so without this the pass-2
-            // block is never emitted at all — it is not merely discarded.
-            filterChain += "," + m.linearPassFilter(
-                targetLUFS: settings.targetLUFS,
-                truePeakDB: settings.truePeak,
-                lra: settings.lra
-            ) + ":print_format=json"
+            filters.append(FFmpegFilters.gain(dB: m.gain(toReach: settings.targetLUFS)))
         }
+        let peakExcess = measurements?.peakExcess(targetLUFS: settings.targetLUFS, ceiling: settings.truePeak) ?? 0
+        filters.append(FFmpegFilters.truePeakLimiter(
+            ceilingDB: settings.truePeak,
+            sampleRate: settings.sampleRate,
+            isLimiting: peakExcess > 0
+        ))
 
-        // Brick-wall limiter as a safety backstop for inter-sample peaks that
-        // loudnorm's linear-mode TP analysis missed. Ceiling matches the user's
-        // TP setting; on most material the limiter doesn't engage.
-        let limitAmp = FFmpegFilters.limiterCeilingAmplitude(dBFS: settings.truePeak)
-        let oversampleSr = settings.sampleRate * 2
-        filterChain += ",\(FFmpegFilters.aresample(to: oversampleSr))"
-        filterChain += ",alimiter=limit=\(limitAmp):attack=5:release=50:level=disabled"
-        filterChain += ",\(FFmpegFilters.aresample(to: settings.sampleRate))"
-
-        let args = [
-            // Level tags for SourceIssue; info, because that is the level
-            // loudnorm prints its JSON at.
-            "-hide_banner", "-nostats", "-loglevel", "level+info", "-y",
+        let args = FFmpegRunner.readLogFlags + [
+            "-hide_banner", "-nostats", "-y",
             "-i", input.path, "-map", "0:a:0",
-            "-af", filterChain,
+            "-af", filters.joined(separator: ","),
             // Carry container-level metadata (title/artist/album/comment, BWF
             // chunks on WAV→WAV) from the input. FFmpeg's default for filter
             // graphs is to strip global metadata; a podcast delivery workflow
@@ -735,12 +658,7 @@ actor DeliveryProcessor {
             "-c:a", "pcm_s24le"
         ] + FFmpegFilters.wavMuxerOptions + ["-f", "wav", output.path]
 
-        let stderr = try await FFmpegRunner.captureLog(exe: ffmpeg, args: args, fileDuration: fileDuration)
-
-        // The JSON block reports lowercase "linear"/"dynamic" (af_loudnorm.c:877).
-        // Capitalised "Linear"/"Dynamic" belong to print_format=summary, which this
-        // call never requests and parseLoudnormJSON could not read anyway.
-        return (FFmpegRunner.parseLoudnormJSON(from: stderr)?["normalization_type"], stderr)
+        return try await FFmpegRunner.captureLog(exe: ffmpeg, args: args, fileDuration: fileDuration)
     }
 
     /// Builds the full FFmpeg argument list for the MP3 encode. Pure — no I/O,
