@@ -186,7 +186,7 @@ final class AudioLossTests: XCTestCase {
         let input = workDir.appendingPathComponent("unclosed.wav")
         try IntegrationFFmpeg.run(ffmpeg: tools.ffmpeg, args: [
             "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=300:d=3:r=48000",
-            "-c:a", "pcm_s24le", "-rf64", "always", input.path,
+            "-ac", "2", "-c:a", "pcm_s24le", "-rf64", "always", input.path,
         ])
         var data = try Data(contentsOf: input)
         let sizes = data.range(of: Data("ds64".utf8))!.upperBound + 4
@@ -205,6 +205,7 @@ final class AudioLossTests: XCTestCase {
         let cases: [(String, (inout WaxOnSettings) -> Void)] = [
             ("plain", { _ in }),
             ("leveling and norm", { $0.dynamicLevelingEnabled = true; $0.loudnormEnabled = true }),
+            ("split", { $0.outputChannels = .splitLR }),
         ]
         for (name, change) in cases {
             var settings = WaxOnSettings()
