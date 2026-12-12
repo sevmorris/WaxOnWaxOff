@@ -761,7 +761,7 @@
     </ol>
 
     <h3>Output Format</h3>
-    <p>All WaxOn output files are <strong>24-bit WAV</strong>. The input format has no effect on this. The format is lossless and uncompressed. It is compatible with every DAW.</p>
+    <p>All WaxOn output files are <strong>24-bit WAV</strong>. The input format has no effect on this. The format is lossless and uncompressed. It is compatible with every DAW. If an output file is larger than 4 GB (approximately 4 hours of stereo at 48 kHz), WaxOn writes it as RF64, the version of WAV for large files. The name still ends in <code>.wav</code>.</p>
   </section>
 
   <section id="waxon-output">
@@ -771,15 +771,19 @@
     <pre><code>{original-name}-{rate}waxon.wav</code></pre>
     <p>Examples: <code>episode-01-44kwaxon.wav</code> &nbsp; <code>guest-48kwaxon.wav</code></p>
     <p>Split L/R writes two files for each source. WaxOn puts <code>L</code> or <code>R</code> before the type suffix, for example <code>interview-L-44kwaxon.wav</code> and <code>interview-R-44kwaxon.wav</code>. The playback row shows <strong>SOURCE</strong>, <strong>L</strong> and <strong>R</strong> tags above the waveform. Refer to <a href="#source-output">Source and Output</a>.</p>
-    <p>Two files in the same batch can produce the same output name. WaxOn then adds a short hash tag before the type suffix, for example <code>episode-a1b2c3-44kwaxon.wav</code>. Thus one file does not overwrite the other.</p>
+    <p>Two files in the same batch can produce the same output name. WaxOn then adds a short hash tag before the type suffix, for example <code>episode-a1b2c3-44kwaxon.wav</code>. Thus one file does not overwrite the other. Names that differ only in capital letters, such as <code>Interview</code> and <code>interview</code>, count as the same name.</p>
     <p>A file with a name that already agrees with this pattern shows an <strong>Already Processed?</strong> confirmation when you add it. If you process a prep WAV file again, the audio quality can decrease.</p>
 
     <h3>Location</h3>
     <p>By default, WaxOn writes the output files to the folder of the source file. If you set a custom output directory, WaxOn writes all the files to that directory. If it cannot write to either location, WaxOn uses <code>~/Music/WaxOnWaxOff/</code> instead. If it cannot create or write to that folder, WaxOn uses the Desktop as the last choice. WaxOn asks you to confirm this if more than one file in the batch goes there. WaxOn overwrites an existing file with the same name.</p>
 
     <h3 id="waxon-originals">Original Files</h3>
-    <p>When <strong>Move originals to Trash when done</strong> is on, WaxOn moves the source files to the Trash after the batch is complete. It moves a source file only if WaxOn wrote all of its output files. For Split L/R, that is both files. A file that fails keeps its original. If you add the same file two times and one of the jobs fails, WaxOn keeps the original.</p>
+    <p>When <strong>Move originals to Trash when done</strong> is on, WaxOn moves the source files to the Trash after the batch is complete. It moves a source file only if WaxOn wrote all of its output files. For Split L/R, that is both files. A file that fails keeps its original. If you add the same file two times and one of the jobs fails, WaxOn keeps the original. WaxOn also keeps the original of a file that can be damaged. Refer to <a href="#waxon-damaged">Damaged Files</a>.</p>
     <p>If you cancel a batch, WaxOn keeps all the originals, including those of the files that are complete. If the volume of a source file has no Trash, as on many network shares, WaxOn does not delete the file. It writes a warning to the Console, and the file stays in its folder. The Console shows each file that WaxOn moves to the Trash. To restore a file, open the Trash in the Finder.</p>
+
+    <h3 id="waxon-damaged">Damaged Files</h3>
+    <p>A recording can be damaged or cut short, for example by an incomplete copy or a fault on a memory card. WaxOn processes the audio that it can read. It also compares the length of the output with the length of the source. If some of the audio is missing, an alert shows when the batch is complete, and the Console gives the name of the file. Compare the output with the original before you use it. In a multitrack session, the audio after a missing part plays too early.</p>
+    <p>Some files do not contain their length, for example a raw <code>.aac</code> file. For these files WaxOn cannot always find a missing part. If FFmpeg reports errors when it reads a file, the Console shows a warning.</p>
   </section>
 
   <!-- WaxOff Mode -->
@@ -926,7 +930,7 @@
       <li>
         <div>
           <strong>Brick-Wall Limiter</strong>
-          <span>A 2× oversampled true-peak limiter runs after loudnorm. Its ceiling is your true-peak target. The limiter is a safety backstop. It catches the inter-sample peaks that the loudnorm linear-mode TP analysis did not find. On a well-mixed source the limiter does not operate. The output is a 24-bit WAV file at the target sample rate.</span>
+          <span>A 2× oversampled true-peak limiter runs after loudnorm. Its ceiling is your true-peak target. The limiter is a safety backstop. It catches the inter-sample peaks that the loudnorm linear-mode TP analysis did not find. On a well-mixed source the limiter does not operate. The output is a 24-bit WAV file at the target sample rate. If an output file is larger than 4 GB (approximately 4 hours of stereo at 48 kHz), WaxOff writes it as RF64, the version of WAV for large files. The name still ends in <code>.wav</code>.</span>
         </div>
       </li>
       <li>
@@ -957,7 +961,7 @@
 {original-name}-lev{target}LUFS.mp3</code></pre>
     <p>The <code>{target}</code> placeholder includes its sign, for example <code>-18</code>. Thus a target of −18 LUFS produces <code>…-lev-18LUFS.wav</code>.</p>
     <p>Examples: <code>episode-42-final-lev-18LUFS.wav</code> &nbsp; <code>episode-42-final-lev-18LUFS.mp3</code></p>
-    <p>Two files in the same batch can produce the same output name. WaxOff then adds a short hash tag before the type suffix, for example <code>episode-a1b2c3-lev-18LUFS.wav</code>. Thus one file does not overwrite the other.</p>
+    <p>Two files in the same batch can produce the same output name. WaxOff then adds a short hash tag before the type suffix, for example <code>episode-a1b2c3-lev-18LUFS.wav</code>. Thus one file does not overwrite the other. Names that differ only in capital letters, such as <code>Interview</code> and <code>interview</code>, count as the same name.</p>
     <p>A file with a name that already agrees with this pattern shows an <strong>Already Delivered?</strong> confirmation when you add it. If you deliver the file again, the audio can be over-limited or can move away from the target loudness.</p>
 
     <h3>Channels</h3>
@@ -968,6 +972,10 @@
 
     <h3>Location</h3>
     <p>By default, WaxOff writes the output files to the folder of the source file. If you set a custom output directory, WaxOff writes all the files to that directory. If it cannot write to either location, WaxOff uses <code>~/Music/WaxOnWaxOff/</code> instead. If it cannot create or write to that folder, WaxOff uses the Desktop as the last choice. WaxOff asks you to confirm this if more than one file in the batch goes there. WaxOff overwrites an existing file with the same name.</p>
+
+    <h3 id="waxoff-damaged">Damaged Files</h3>
+    <p>A recording can be damaged or cut short, for example by an incomplete copy or a fault on a memory card. WaxOff processes the audio that it can read. It also compares the length of the output with the length of the source. If some of the audio is missing, an alert shows when the batch is complete, and the Console gives the name of the file. Compare the output with the original before you use it. If you can, export the mix again.</p>
+    <p>Some files do not contain their length, for example a raw <code>.aac</code> file. For these files WaxOff cannot always find a missing part. If FFmpeg reports errors when it reads a file, the Console shows a warning.</p>
   </section>
 
   <!-- WaxOff Episode Metadata -->

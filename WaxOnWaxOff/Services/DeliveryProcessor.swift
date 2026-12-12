@@ -25,11 +25,14 @@ nonisolated struct DeliveryJobResult: Sendable {
     /// Non-nil when the WAV rendered but MP3 encoding failed in `.both` mode.
     /// Callers should show the WAV as delivered and surface this message in the log.
     let mp3FailureMessage: String?
+    /// Set when the source may be damaged. The outputs are delivered all the same.
+    let sourceIssue: SourceIssue?
 
-    init(id: UUID, outputURLs: [URL], mp3FailureMessage: String? = nil) {
+    init(id: UUID, outputURLs: [URL], mp3FailureMessage: String? = nil, sourceIssue: SourceIssue? = nil) {
         self.id = id
         self.outputURLs = outputURLs
         self.mp3FailureMessage = mp3FailureMessage
+        self.sourceIssue = sourceIssue
     }
 }
 
@@ -132,7 +135,7 @@ actor DeliveryProcessor {
                     do {
                         try Task.checkCancellation()
                         onFileStarted?(input.id)
-                        let (outputs, mp3Fail, verifications) = try await self.process(
+                        let (outputs, mp3Fail, sourceIssue, verifications) = try await self.process(
                             url: input.url,
                             metadata: input.metadata,
                             settings: settings,
@@ -141,7 +144,7 @@ actor DeliveryProcessor {
                             onPhase: { phase in onPhase?(input.id, phase) },
                             onLog: onLog
                         )
-                        let result = DeliveryJobResult(id: input.id, outputURLs: outputs, mp3FailureMessage: mp3Fail)
+                        let result = DeliveryJobResult(id: input.id, outputURLs: outputs, mp3FailureMessage: mp3Fail, sourceIssue: sourceIssue)
                         // Completion fires at file-written; this file's
                         // verifications enter the pool strictly afterwards.
                         onFileCompleted?(result)
@@ -250,7 +253,7 @@ actor DeliveryProcessor {
         allocator: OutputAllocator,
         onPhase: (@Sendable (String) -> Void)? = nil,
         onLog: (@Sendable (String, LogLevel) -> Void)? = nil
-    ) async throws -> ([URL], String?, [DeferredVerification]) {
+    ) async throws -> ([URL], String?, SourceIssue?, [DeferredVerification]) {
         let ffmpeg = tools.ffmpeg
         var verifications: [DeferredVerification] = []
         // Probe source duration for proportional ffmpeg timeouts (FFmpegRunner.effectiveTimeoutSeconds).
@@ -337,7 +340,7 @@ actor DeliveryProcessor {
         // throwing render would otherwise stay in temp until the app quit.
         defer { try? FileManager.default.removeItem(at: wavTempURL) }
 
-        let normalizationType = try await renderWAV(
+        let (normalizationType, readLog) = try await renderWAV(
             ffmpeg: ffmpeg,
             input: url,
             output: wavTempURL,
@@ -347,6 +350,19 @@ actor DeliveryProcessor {
             measurements: measurements,
             fileDuration: fileDuration
         )
+
+        // The length from here on. `fileDuration` is what the source claims,
+        // which for raw AAC or an MP3 with no Xing header is a guess from the
+        // bitrate: chapters bounded by it were dropped from audio that had them.
+        let renderedDuration = await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: wavTempURL)
+        let sourceIssue = SourceIssue.assess(
+            readLog: readLog,
+            sourceDuration: await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: url),
+            outputDuration: renderedDuration
+        )
+        if let sourceIssue {
+            onLog?(sourceIssue.logMessage(filename: url.lastPathComponent), .info)
+        }
 
         // What pass 2 actually did. The warning above predicts this from the
         // pass-1 measurements; this is loudnorm reporting it after the fact.
@@ -387,7 +403,7 @@ actor DeliveryProcessor {
             onLog?("✓ \(wavFinalURL.lastPathComponent)", .info)
             onLog?("  → \(wavFinalURL.path)", .verbose)
             verifications.append { [ffmpeg] in
-                await self.verifyDeliveredWAV(ffmpeg: ffmpeg, output: wavFinalURL, fileDuration: fileDuration, onLog: onLog)
+                await self.verifyDeliveredWAV(ffmpeg: ffmpeg, output: wavFinalURL, fileDuration: renderedDuration, onLog: onLog)
             }
         }
 
@@ -416,7 +432,7 @@ actor DeliveryProcessor {
                     metadata: metadata,
                     settings: settings,
                     outputChannelCount: outputChannelCount,
-                    fileDuration: fileDuration,
+                    fileDuration: renderedDuration,
                     onLog: onLog
                 )
 
@@ -437,7 +453,7 @@ actor DeliveryProcessor {
                 // ef58d71 and dev/perf-2026-07/meter-agreement.md for the
                 // full evidence table. Do not "unify" the two verification paths.
                 verifications.append { [ffmpeg] in
-                    await self.verifyDelivered(ffmpeg: ffmpeg, output: mp3FinalURL, settings: settings, fileDuration: fileDuration, onLog: onLog)
+                    await self.verifyDelivered(ffmpeg: ffmpeg, output: mp3FinalURL, settings: settings, fileDuration: renderedDuration, onLog: onLog)
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -448,13 +464,13 @@ actor DeliveryProcessor {
                     // queued since the encode never produced a file.
                     let msg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                     onLog?("⚠ MP3 encoding failed: \(msg)", .info)
-                    return (outputURLs, msg, verifications)
+                    return (outputURLs, msg, sourceIssue, verifications)
                 }
                 throw error  // mp3-only mode: total failure
             }
         }
 
-        return (outputURLs, nil, verifications)
+        return (outputURLs, nil, sourceIssue, verifications)
     }
 
     // MARK: - Private
@@ -661,7 +677,7 @@ actor DeliveryProcessor {
         outputChannelCount: Int,
         measurements: LoudnormMeasurements?,
         fileDuration: TimeInterval?
-    ) async throws -> String? {
+    ) async throws -> (normalizationType: String?, readLog: String) {
         // A mono source delivered as stereo is upmixed to dual-mono first — matching the
         // analyzeAudio filter chain so measured_I / offset remain valid for the stereo
         // signal. (Skipped for true mono delivery; both passes then use the native channel.)
@@ -698,7 +714,9 @@ actor DeliveryProcessor {
         filterChain += ",\(FFmpegFilters.aresample(to: settings.sampleRate))"
 
         let args = [
-            "-hide_banner", "-nostats", "-y",
+            // Level tags for SourceIssue; info, because that is the level
+            // loudnorm prints its JSON at.
+            "-hide_banner", "-nostats", "-loglevel", "level+info", "-y",
             "-i", input.path, "-map", "0:a:0",
             "-af", filterChain,
             // Carry container-level metadata (title/artist/album/comment, BWF
@@ -708,20 +726,15 @@ actor DeliveryProcessor {
             "-map_metadata", "0",
             "-ar", String(settings.sampleRate),
             "-ac", String(outputChannelCount),
-            "-c:a", "pcm_s24le",
-            "-f", "wav",
-            output.path
-        ]
+            "-c:a", "pcm_s24le"
+        ] + FFmpegFilters.wavMuxerOptions + ["-f", "wav", output.path]
 
-        // .capture rather than .run: both issue an identical launch with
-        // capture: .stderr — run simply drops the result on success. Nothing
-        // about the render itself changes.
-        let stderr = try await FFmpegRunner.capture(exe: ffmpeg, args: args, fileDuration: fileDuration)
+        let stderr = try await FFmpegRunner.captureLog(exe: ffmpeg, args: args, fileDuration: fileDuration)
 
         // The JSON block reports lowercase "linear"/"dynamic" (af_loudnorm.c:877).
         // Capitalised "Linear"/"Dynamic" belong to print_format=summary, which this
         // call never requests and parseLoudnormJSON could not read anyway.
-        return FFmpegRunner.parseLoudnormJSON(from: stderr)?["normalization_type"]
+        return (FFmpegRunner.parseLoudnormJSON(from: stderr)?["normalization_type"], stderr)
     }
 
     /// Builds the full FFmpeg argument list for the MP3 encode. Pure — no I/O,

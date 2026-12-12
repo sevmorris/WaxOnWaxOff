@@ -91,6 +91,9 @@ actor AudioProcessor {
         // would fail the second. A batch cancelled before this point keeps
         // every original.
         if trashOriginals, !Task.isCancelled {
+            for result in successes where result.sourceIssue != nil {
+                onLog?("⚠ \(result.input.lastPathComponent) was not moved to the Trash, because it may be damaged.", .info)
+            }
             for source in Self.sourcesToTrash(inputs: inputs, successes: successes, failures: failures) {
                 do {
                     try moveToTrash(source)
@@ -111,19 +114,22 @@ actor AudioProcessor {
     /// each one whose every job succeeded, listed once. A source queued twice
     /// keeps its original if either job failed, and so does a source that is
     /// also one of the batch's outputs, since that file is then the output.
+    /// A source that may be damaged stays too: its output can be missing audio,
+    /// and the original is the only other copy.
     nonisolated static func sourcesToTrash(
         inputs: [JobInput],
         successes: [JobResult],
         failures: [WaxOnJobFailure]
     ) -> [URL] {
         let failedIDs = Set(failures.map(\.id))
-        let failed = Set(inputs.filter { failedIDs.contains($0.id) }.map(\.url.standardizedFileURL))
-        let succeeded = Set(successes.map(\.input.standardizedFileURL))
-        let outputs = Set(successes.flatMap(\.outputs).map(\.standardizedFileURL))
-        var listed = Set<URL>()
+        let failed = Set(inputs.filter { failedIDs.contains($0.id) }.map { OutputNaming.fileKey($0.url) })
+        let succeeded = Set(successes.map { OutputNaming.fileKey($0.input) })
+        let suspect = Set(successes.filter { $0.sourceIssue != nil }.map { OutputNaming.fileKey($0.input) })
+        let outputs = Set(successes.flatMap(\.outputs).map(OutputNaming.fileKey))
+        var listed = Set<String>()
         return inputs.map(\.url).filter { url in
-            let key = url.standardizedFileURL
-            return succeeded.contains(key) && !failed.contains(key) && !outputs.contains(key)
+            let key = OutputNaming.fileKey(url)
+            return succeeded.contains(key) && !failed.contains(key) && !suspect.contains(key) && !outputs.contains(key)
                 && listed.insert(key).inserted
         }
     }
@@ -145,8 +151,9 @@ actor AudioProcessor {
         forceMono: Bool,
         variant: String?,
         inputChannelCount: Int,
-        fileDuration: TimeInterval?
-    ) async throws -> URL {
+        fileDuration: TimeInterval?,
+        streamDuration: TimeInterval?
+    ) async throws -> (url: URL, sourceIssue: SourceIssue?) {
         let fm = FileManager.default
         let sr = settings.sampleRate.rawValue
         let rateTag = sr == 44100 ? "44k" : "48k"
@@ -221,11 +228,23 @@ actor AudioProcessor {
             }
             step1Af = "highpass=f=\(hpFreq),\(pan),\(phaseFilter)\(FFmpegFilters.aresample(to: sr))"
         }
-        try await FFmpegRunner.run(exe: tools.ffmpeg, args: [
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+        // The only run that reads the source, so the only one whose log can say
+        // the source is damaged. Everything below reads what this one wrote.
+        let readLog = try await FFmpegRunner.captureLog(exe: tools.ffmpeg, args:
+            ["-nostdin", "-hide_banner"] + FFmpegRunner.readLogFlags + ["-y",
             "-i", input.path, "-map", "0:a:0", "-af", step1Af,
-            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount, midURL.path
-        ], fileDuration: fileDuration)
+            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount]
+            + FFmpegFilters.wavMuxerOptions + [midURL.path],
+            fileDuration: fileDuration)
+
+        // The length from here on. `fileDuration` is only what the source
+        // claims, which for raw AAC or an MP3 with no Xing header is a guess
+        // from the bitrate: leveling trimmed to it once, and cut a 3-minute
+        // recording to 94 seconds.
+        let renderedDuration = await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: midURL)
+        let sourceIssue = SourceIssue.assess(
+            readLog: readLog, sourceDuration: streamDuration, outputDuration: renderedDuration
+        )
 
         try Task.checkCancellation()
 
@@ -238,7 +257,7 @@ actor AudioProcessor {
         // on both sides of the boundary.
         let postDynLevelURL: URL
         if settings.dynamicLevelingEnabled {
-            let duration = fileDuration  // probed at start of processOne; resampling preserves duration
+            let duration = renderedDuration
             let amount = settings.dynamicLevelingAmount
             // Half of the dynaudnorm Gaussian window (g hops × frame_ms). Mirror
             // padding only works if the clip is at least this long — otherwise
@@ -265,15 +284,17 @@ actor AudioProcessor {
                     args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                             "-i", midURL.path,
                             "-filter_complex", filterComplex,
-                            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount, dynLevelURL.path]
+                            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount]
+                            + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
                 } else {
                     onLog?("⚠ Could not determine file duration; dynaudnorm boundary fix skipped.", .info)
                     args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                             "-i", midURL.path,
                             "-af", dynFilter,
-                            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount, dynLevelURL.path]
+                            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount]
+                            + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
                 }
-                try await FFmpegRunner.run(exe: tools.ffmpeg, args: args, fileDuration: fileDuration)
+                try await FFmpegRunner.run(exe: tools.ffmpeg, args: args, fileDuration: renderedDuration)
                 postDynLevelURL = dynLevelURL
             }
             try Task.checkCancellation()
@@ -292,7 +313,7 @@ actor AudioProcessor {
         let limiterInput = postDynLevelURL
         let ceiling = -1.0
         onLog?("  measuring loudness and true peak…", .verbose)
-        let reading = try await measureLoudness(exe: tools.ffmpeg, url: limiterInput, fileDuration: fileDuration)
+        let reading = try await measureLoudness(exe: tools.ffmpeg, url: limiterInput, fileDuration: renderedDuration)
 
         try Task.checkCancellation()
 
@@ -344,8 +365,8 @@ actor AudioProcessor {
             "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
             "-i", limiterInput.path, "-af", renderAf,
             "-map_metadata", "0",
-            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount, "-f", "wav", tmpURL.path
-        ], fileDuration: fileDuration)
+            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount
+        ] + FFmpegFilters.wavMuxerOptions + ["-f", "wav", tmpURL.path], fileDuration: renderedDuration)
 
         guard let attrs = try? fm.attributesOfItem(atPath: tmpURL.path),
               let size = attrs[.size] as? NSNumber,
@@ -357,7 +378,7 @@ actor AudioProcessor {
 
         onLog?("✓ \(outName)", .info)
         onLog?("  → \(finalURL.path)", .verbose)
-        return finalURL
+        return (finalURL, sourceIssue)
     }
 
     /// Probes the source once, then renders the one or two files this job owes.
@@ -369,9 +390,12 @@ actor AudioProcessor {
         // Probed once and shared by every render below: a split job runs the
         // pipeline twice over the same source, and re-probing would be pure cost.
         let inputChannelCount = try await getChannelCount(exe: tools.ffprobe, url: input)
-        // Used for proportional ffmpeg timeouts (FFmpegRunner.effectiveTimeoutSeconds)
-        // and for dynaudnorm boundary math when leveling is enabled.
+        // Only for the watchdog of the run that reads the source
+        // (FFmpegRunner.effectiveTimeoutSeconds). It can be a guess, so nothing
+        // that shapes the audio may use it.
         let fileDuration: TimeInterval? = try? await getAudioDuration(exe: tools.ffprobe, url: input)
+        // What the audio stream claims, for SourceIssue to hold the output to.
+        let streamDuration = await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: input)
 
         guard settings.outputChannels == .splitLR else {
             let only = try await renderOne(
@@ -379,9 +403,10 @@ actor AudioProcessor {
                 channel: settings.channel,
                 forceMono: settings.outputChannels == .mono,
                 variant: nil,
-                inputChannelCount: inputChannelCount, fileDuration: fileDuration
+                inputChannelCount: inputChannelCount, fileDuration: fileDuration,
+                streamDuration: streamDuration
             )
-            return JobResult(id: id, input: input, outputs: [only])
+            return finish(id: id, input: input, rendered: [only])
         }
 
         guard inputChannelCount == 2 else {
@@ -389,9 +414,10 @@ actor AudioProcessor {
             let only = try await renderOne(
                 input, tools: tools, allocator: allocator,
                 channel: settings.channel, forceMono: true, variant: nil,
-                inputChannelCount: inputChannelCount, fileDuration: fileDuration
+                inputChannelCount: inputChannelCount, fileDuration: fileDuration,
+                streamDuration: streamDuration
             )
-            return JobResult(id: id, input: input, outputs: [only])
+            return finish(id: id, input: input, rendered: [only])
         }
 
         // Each channel is measured and gained on its own. For a two-microphone
@@ -402,15 +428,27 @@ actor AudioProcessor {
         let left = try await renderOne(
             input, tools: tools, allocator: allocator,
             channel: .left, forceMono: true, variant: "L",
-            inputChannelCount: inputChannelCount, fileDuration: fileDuration
+            inputChannelCount: inputChannelCount, fileDuration: fileDuration,
+            streamDuration: streamDuration
         )
         try Task.checkCancellation()
         let right = try await renderOne(
             input, tools: tools, allocator: allocator,
             channel: .right, forceMono: true, variant: "R",
-            inputChannelCount: inputChannelCount, fileDuration: fileDuration
+            inputChannelCount: inputChannelCount, fileDuration: fileDuration,
+            streamDuration: streamDuration
         )
-        return JobResult(id: id, input: input, outputs: [left, right])
+        return finish(id: id, input: input, rendered: [left, right])
+    }
+
+    /// Wraps up a job, and says once on the Console if its source may be
+    /// damaged: both renders of a split job read the same source.
+    private func finish(id: UUID, input: URL, rendered: [(url: URL, sourceIssue: SourceIssue?)]) -> JobResult {
+        let issue = rendered.lazy.compactMap(\.sourceIssue).first
+        if let issue {
+            onLog?(issue.logMessage(filename: input.lastPathComponent), .info)
+        }
+        return JobResult(id: id, input: input, outputs: rendered.map(\.url), sourceIssue: issue)
     }
 
     /// Single EBU R128 pass over `url` with true-peak metering, read from the
