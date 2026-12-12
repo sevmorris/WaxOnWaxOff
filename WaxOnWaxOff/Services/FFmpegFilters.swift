@@ -12,6 +12,26 @@ enum FFmpegFilters {
         "aresample=\(rate):filter_size=512:cutoff=0.97:phase_shift=10"
     }
 
+    /// Goes first in every chain that reads a source. FFmpeg runs `highpass` and
+    /// `allpass` in the source's own sample format, and for 16-bit and 24-bit
+    /// files that is integer, where a peak the filter lifts past full scale is
+    /// cut flat for good. Both filters lift the peaks of a loud, limited mix.
+    /// In 64-bit float the peak survives, and the gain or the limiter at the
+    /// end of the chain brings it down.
+    nonisolated static let floatInput = "aformat=sample_fmts=dblp"
+
+    /// Phase rotation: a 200 Hz allpass.
+    nonisolated static let phaseRotation = "allpass=f=200:t=q:w=0.707"
+
+    /// FFmpeg's default downmix of a source with more than two channels, to
+    /// `mono` or `stereo`. For integer audio it scales the matrix so that the
+    /// sum cannot exceed full scale; for float it leaves that out, and a 5.1
+    /// source comes out about 10 dB louder. `rematrix_maxval` asks for the
+    /// scaling whatever the format.
+    nonisolated static func downmix(to layout: String) -> String {
+        "aresample=ochl=\(layout):rematrix_maxval=1.0"
+    }
+
     /// Muxer options for every WAV the app writes. A plain WAV's sizes are
     /// 32-bit, so past 4 GB (about 4 h 8 min of 24-bit stereo at 48 kHz) FFmpeg
     /// writes a wrong one, warns and still exits 0, and Apple's readers stop

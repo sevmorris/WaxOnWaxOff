@@ -520,6 +520,13 @@ actor DeliveryProcessor {
         return n
     }
 
+    /// What both passes do to the source before loudnorm. One definition, since
+    /// pass 1's measurements only fit pass 2 when the two are the same.
+    private nonisolated static func sourceFilters(upmixToStereo: Bool) -> String {
+        let upmix = upmixToStereo ? "pan=stereo|c0=c0|c1=c0," : ""
+        return "\(FFmpegFilters.floatInput),\(upmix)\(FFmpegFilters.phaseRotation)"
+    }
+
     /// Returns nil if the analysis ran but the input was silent / near-silent
     /// (loudnorm reports -inf / inf measurements that pass 2 cannot consume).
     /// Throws only on actual ffmpeg or JSON parsing failures.
@@ -544,8 +551,7 @@ actor DeliveryProcessor {
         // for true mono delivery, where both passes operate on the native single channel.)
         // Phase rotation runs next so loudnorm's TP measurement reflects the post-rotation
         // waveform; without that the pass-2 gain correction overshoots target.
-        let upmix = upmixToStereo ? "pan=stereo|c0=c0|c1=c0," : ""
-        let filterChain = "\(upmix)allpass=f=200:t=q:w=0.707,loudnorm=I=\(lufs):TP=\(tp):LRA=\(lra):print_format=json"
+        let filterChain = "\(Self.sourceFilters(upmixToStereo: upmixToStereo)),loudnorm=I=\(lufs):TP=\(tp):LRA=\(lra):print_format=json"
 
         let args = [
             "-hide_banner", "-nostats", "-y",
@@ -683,8 +689,7 @@ actor DeliveryProcessor {
         // signal. (Skipped for true mono delivery; both passes then use the native channel.)
         // Phase rotation always runs. Loudnorm only runs when measurements
         // are available — silent inputs skip it to avoid pass-2 errors.
-        let upmix = upmixToStereo ? "pan=stereo|c0=c0|c1=c0," : ""
-        var filterChain = "\(upmix)allpass=f=200:t=q:w=0.707"
+        var filterChain = Self.sourceFilters(upmixToStereo: upmixToStereo)
         // NOTE: loudnorm pass-2 runs at the source file's native sample rate — no pre-loudnorm
         // resample in this filter chain. If you add one here, update analyzeAudio to apply the
         // same resample before its pass-1 analysis so measured_I / offset remain valid.
