@@ -248,7 +248,8 @@ actor AudioProcessor {
         // recording to 94 seconds.
         let renderedDuration = await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: midURL)
         let sourceIssue = SourceIssue.assess(
-            readLog: readLog, sourceDuration: streamDuration, outputDuration: renderedDuration
+            readLog: readLog, sourceDuration: streamDuration, outputDuration: renderedDuration,
+            endsEarly: SourceEnd.isCutShort(input)
         )
 
         try Task.checkCancellation()

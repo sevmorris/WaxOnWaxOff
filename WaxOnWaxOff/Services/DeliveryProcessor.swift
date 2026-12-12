@@ -358,7 +358,8 @@ actor DeliveryProcessor {
         let sourceIssue = SourceIssue.assess(
             readLog: readLog,
             sourceDuration: await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: url),
-            outputDuration: renderedDuration
+            outputDuration: renderedDuration,
+            endsEarly: SourceEnd.isCutShort(url)
         )
         if let sourceIssue {
             onLog?(sourceIssue.logMessage(filename: url.lastPathComponent), .info)

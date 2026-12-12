@@ -10,14 +10,16 @@ final class SourceIssueTests: XCTestCase {
     [aist#0:0/mp3 @ 0x766db80380] [dec:mp3float @ 0x766d828140] [error] Error submitting packet to decoder: Invalid data found when processing input
     """
     private let estimated = "[in#0/mp3 @ 0x7c5980] [warning] Estimating duration from bitrate, this may be inaccurate"
-    private let truncatedWAV = """
+    private let partialLastPacket = """
     [in#0/wav @ 0x7a5b020600] [warning] Packet corrupt (stream = 0, dts = NOPTS).
     [in#0/wav @ 0x7a5b020600] [warning] Estimating duration from bitrate, this may be inaccurate
     [in#0/wav @ 0x7a5b020600] [warning] corrupt input packet in stream 0
     """
 
-    private func assess(_ log: String, _ source: TimeInterval?, _ output: TimeInterval?) -> SourceIssue? {
-        SourceIssue.assess(readLog: log, sourceDuration: source, outputDuration: output)
+    private func assess(
+        _ log: String, _ source: TimeInterval?, _ output: TimeInterval?, endsEarly: Bool = false
+    ) -> SourceIssue? {
+        SourceIssue.assess(readLog: log, sourceDuration: source, outputDuration: output, endsEarly: endsEarly)
     }
 
     func testACleanReadHasNoIssue() {
@@ -49,13 +51,15 @@ final class SourceIssueTests: XCTestCase {
         }
     }
 
-    func testATruncatedWAVIsCaughtThoughItsLengthAgrees() {
-        XCTAssertEqual(assess(truncatedWAV, 30, 30), .audioMissing(seconds: nil))
+    func testACutContainerIsCaughtThoughItsLengthAgrees() {
+        XCTAssertEqual(assess("", 30, 30, endsEarly: true), .audioMissing(seconds: nil))
+        XCTAssertEqual(assess(decodeErrors, 30, 30, endsEarly: true), .audioMissing(seconds: nil))
+        XCTAssertEqual(assess("", 30, 20, endsEarly: true), .audioMissing(seconds: 10), "say how much, when that is known")
     }
 
-    /// What a recorder that lost power leaves: a blank size, and all the audio.
-    func testAWAVWithABlankSizeIsNotTruncated() {
-        XCTAssertNil(assess("[in#0 @ 0x1] [warning] Ignoring maximum wav data size, file may be invalid\n" + truncatedWAV, 60, 60))
+    /// FFmpeg says this of a complete WAV with a placeholder size as well.
+    func testAPartialLastPacketAloneIsNotACut() {
+        XCTAssertNil(assess(partialLastPacket, 60, 60))
     }
 
     func testOnlyMissingAudioRaisesAnAlert() throws {
