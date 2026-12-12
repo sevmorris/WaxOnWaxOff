@@ -179,6 +179,76 @@ final class AudioLossTests: XCTestCase {
         }
     }
 
+    /// A recorder that loses power leaves the size in an RF64 header at 0. The
+    /// audio is all there, FFmpeg reads none of it and exits 0, and 2.22.1
+    /// called the empty output a success and sent the original to the Trash.
+    func testASourceThatGivesNoAudioFailsAndKeepsItsOriginal() async throws {
+        let input = workDir.appendingPathComponent("unclosed.wav")
+        try IntegrationFFmpeg.run(ffmpeg: tools.ffmpeg, args: [
+            "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=300:d=3:r=48000",
+            "-c:a", "pcm_s24le", "-rf64", "always", input.path,
+        ])
+        var data = try Data(contentsOf: input)
+        let sizes = data.range(of: Data("ds64".utf8))!.upperBound + 4
+        data.replaceSubrange(sizes..<(sizes + 24), with: Data(count: 24))
+        try data.write(to: input)
+
+        let out = workDir.appendingPathComponent("out", isDirectory: true)
+        let trash = workDir.appendingPathComponent("Trash", isDirectory: true)
+        for folder in [out, trash] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        func assertNothingWritten(_ name: String) throws {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), [], name)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [], name)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: input.path), name)
+        }
+
+        let cases: [(String, (inout WaxOnSettings) -> Void)] = [
+            ("plain", { _ in }),
+            ("leveling and norm", { $0.dynamicLevelingEnabled = true; $0.loudnormEnabled = true }),
+        ]
+        for (name, change) in cases {
+            var settings = WaxOnSettings()
+            settings.outputDirectoryPath = out.path
+            change(&settings)
+            let on = try await AudioProcessor(
+                settings: settings, trashOriginals: true,
+                moveToTrash: { try FileManager.default.moveItem(at: $0, to: trash.appendingPathComponent($0.lastPathComponent)) }
+            ).run(inputs: [JobInput(id: UUID(), url: input)])
+            XCTAssertEqual(on.successes.count, 0, name)
+            XCTAssertEqual(on.failures.map(\.message), [ProcessingError.noAudioRead.localizedDescription], name)
+            try assertNothingWritten(name)
+        }
+
+        for mode in OutputMode.allCases {
+            var settings = WaxOffSettings()
+            settings.outputMode = mode
+            settings.outputDirectoryPath = out.path
+            let off = try await DeliveryProcessor().run(
+                inputs: [DeliveryJobInput(id: UUID(), url: input, metadata: EpisodeMetadata())], settings: settings
+            )
+            XCTAssertEqual(off.successes.count, 0, "\(mode)")
+            XCTAssertEqual(off.failures.map(\.message), [ProcessingError.noAudioRead.localizedDescription], "\(mode)")
+            try assertNothingWritten("\(mode)")
+        }
+    }
+
+    /// Silence is audio: it must not be taken for a file that gave none.
+    func testASilentRecordingStillSucceeds() async throws {
+        let input = workDir.appendingPathComponent("silent.wav")
+        try IntegrationFFmpeg.run(ffmpeg: tools.ffmpeg, args: [
+            "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2",
+            "-c:a", "pcm_s24le", input.path,
+        ])
+        let on = try await AudioProcessor(settings: WaxOnSettings()).run(inputs: [JobInput(id: UUID(), url: input)])
+        XCTAssertEqual(on.successes.count, 1, on.failures.map(\.message).joined())
+        var settings = WaxOffSettings()
+        settings.outputMode = .wav
+        let off = try await DeliveryProcessor().run(
+            inputs: [DeliveryJobInput(id: UUID(), url: input, metadata: EpisodeMetadata())], settings: settings
+        )
+        XCTAssertEqual(off.successes.count, 1, off.failures.map(\.message).joined())
+    }
+
     /// SoX and arecord leave a placeholder for the size when they write to a
     /// pipe. The audio is all there, and 2.22.1 warned about it.
     func testACompleteWAVWithAPlaceholderSizeHasNoIssue() async throws {

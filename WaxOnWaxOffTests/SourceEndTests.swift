@@ -66,6 +66,36 @@ final class SourceEndTests: XCTestCase {
         XCTAssertFalse(try isCut(wav(claimed: 1000, after: cutList)), "a cut tag after the audio loses no audio")
     }
 
+    func testARIFXFileIsReadBigEndian() throws {
+        func file(claimed: UInt32) -> Data {
+            join([
+                tag("RIFX"), big(UInt32(1036)), tag("WAVE"),
+                tag("fmt "), big(UInt32(16)), Data(count: 16),
+                tag("data"), big(claimed), Data(count: 1000),
+            ])
+        }
+        XCTAssertFalse(try isCut(file(claimed: 1000)))
+        XCTAssertTrue(try isCut(file(claimed: 1002)))
+    }
+
+    func testAnRF64FileIsCutWhenItsLongSizeClaimsMore() throws {
+        func file(_ form: String, claimed: UInt64) -> Data {
+            join([
+                tag(form), little(UInt32.max), tag("WAVE"),
+                tag("ds64"), little(UInt32(28)), little(UInt64(1072)), little(claimed), Data(count: 12),
+                tag("fmt "), little(UInt32(16)), Data(count: 16),
+                tag("data"), little(UInt32.max), Data(count: 1000),
+            ])
+        }
+        for form in ["RF64", "BW64"] {
+            XCTAssertFalse(try isCut(file(form, claimed: 1000)), form)
+            XCTAssertTrue(try isCut(file(form, claimed: 1002)), form)
+            XCTAssertTrue(try isCut(file(form, claimed: 5_000_000_000)), form)
+            XCTAssertFalse(try isCut(file(form, claimed: 0)), "\(form), never filled in")
+            XCTAssertFalse(try isCut(file(form, claimed: .max)), "\(form), never filled in")
+        }
+    }
+
     func testAWave64FileIsCutWhenItsDataChunkClaimsMore() throws {
         func file(claimed: UInt64) -> Data {
             let riff = Data([0x72, 0x69, 0x66, 0x66, 0x2E, 0x91, 0xCF, 0x11, 0xA5, 0xD6, 0x28, 0xDB, 0x04, 0xC1, 0x00, 0x00])
@@ -77,6 +107,22 @@ final class SourceEndTests: XCTestCase {
         }
         XCTAssertFalse(try isCut(file(claimed: 1024)))
         XCTAssertTrue(try isCut(file(claimed: 1025)))
+        XCTAssertFalse(try isCut(file(claimed: UInt64(Int64.max))), "FFmpeg, writing to a pipe")
+    }
+
+    // MARK: AIFF
+
+    func testAnAIFFIsCutWhenItsSoundChunkClaimsMore() throws {
+        func file(claimed: UInt32) -> Data {
+            join([
+                tag("FORM"), big(UInt32(1046)), tag("AIFF"),
+                tag("COMM"), big(UInt32(18)), Data(count: 18),
+                tag("SSND"), big(claimed), Data(count: 1000),
+            ])
+        }
+        XCTAssertFalse(try isCut(file(claimed: 1000)))
+        XCTAssertTrue(try isCut(file(claimed: 1002)))
+        XCTAssertFalse(try isCut(file(claimed: .max)), "a size that was never filled in")
     }
 
     // MARK: CAF

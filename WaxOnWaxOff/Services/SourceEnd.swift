@@ -19,8 +19,12 @@ nonisolated enum SourceEnd {
         let file = Reader(handle: handle, size: size)
         guard let head = file.bytes(at: 0, count: 12) else { return false }
 
-        if id(head[0..<4]) == "RIFF", id(head[8..<12]) == "WAVE" { return wavDataIsCut(file) }
-        if id(head[0..<4]) == "caff" { return cafDataIsCut(file) }
+        let form = id(head[0..<4])
+        if ["RIFF", "RIFX", "RF64", "BW64"].contains(form), id(head[8..<12]) == "WAVE" {
+            return wavDataIsCut(file, form: form)
+        }
+        if form == "FORM", ["AIFF", "AIFC"].contains(id(head[8..<12])) { return aiffDataIsCut(file) }
+        if form == "caff" { return cafDataIsCut(file) }
         if ["ftyp", "styp", "moov", "moof"].contains(id(head[4..<8])) { return mp4FragmentIsCut(file) }
         if head.elementsEqual(w64RIFF.prefix(12)) { return w64DataIsCut(file) }
         return false
@@ -29,14 +33,37 @@ nonisolated enum SourceEnd {
     /// More chunks than any real file has, so a crafted one can't hold a batch up.
     private static let maxChunks = 1_000_000
 
-    /// RF64 is not here: its header gives the real length, and FFmpeg uses it.
-    private static func wavDataIsCut(_ file: Reader) -> Bool {
+    /// RIFX has its sizes big-endian. RF64, and BW64 after it, keep the real
+    /// size of the audio in a `ds64` chunk, which comes first.
+    private static func wavDataIsCut(_ file: Reader, form: String) -> Bool {
+        var longSize: UInt64?
+        if form == "RF64" || form == "BW64", let ds64 = file.bytes(at: 12, count: 24), id(ds64[0..<4]) == "ds64" {
+            longSize = littleEndian(ds64[16..<24])
+        }
         var at: UInt64 = 12
         for _ in 0..<maxChunks {
             guard let header = file.bytes(at: at, count: 8) else { return false }
-            let length = littleEndian(header[4..<8])
+            let length = form == "RIFX" ? bigEndian(header[4..<8]) : littleEndian(header[4..<8])
             let left = file.size - at - 8
-            if id(header[0..<4]) == "data" { return !isPlaceholder(length) && length > left }
+            if id(header[0..<4]) == "data" {
+                if length == 0xFFFF_FFFF, let longSize { return longSize > left && longSize < UInt64(Int64.max) }
+                return length > left && !isPlaceholder(length)
+            }
+            guard length < left else { return false }
+            at += 8 + length + length % 2
+        }
+        return false
+    }
+
+    /// Its length is right however much is gone, but a cut of less than half a
+    /// second is under what `SourceIssue` allows between two lengths.
+    private static func aiffDataIsCut(_ file: Reader) -> Bool {
+        var at: UInt64 = 12
+        for _ in 0..<maxChunks {
+            guard let header = file.bytes(at: at, count: 8) else { return false }
+            let length = bigEndian(header[4..<8])
+            let left = file.size - at - 8
+            if id(header[0..<4]) == "SSND" { return length > left && !isPlaceholder(length) }
             guard length < left else { return false }
             at += 8 + length + length % 2
         }
@@ -44,21 +71,23 @@ nonisolated enum SourceEnd {
     }
 
     /// What recorders and pipes write for a size they don't know yet, and leave
-    /// there when they never learn it: nothing, or the most the field or a
-    /// signed reader of it can hold, less a little for the header or a block.
+    /// there when they never learn it: the most the field or a signed reader of
+    /// it can hold, less a little for the header or a block. Some write 0, which
+    /// is never longer than the file.
     private static func isPlaceholder(_ length: UInt64) -> Bool {
-        length == 0 || length >= 0xFFFF_F000 || (0x7FFF_F000...0x8000_0000).contains(length)
+        length >= 0xFFFF_F000 || (0x7FFF_F000...0x8000_0000).contains(length)
     }
 
     /// Sony Wave64: each chunk has a 16-byte ID, then a size that counts the
-    /// 24-byte header, and starts on a multiple of 8.
+    /// 24-byte header, and starts on a multiple of 8. FFmpeg writes the largest
+    /// signed size when it can't come back to fill in the real one.
     private static func w64DataIsCut(_ file: Reader) -> Bool {
         var at: UInt64 = 40
         for _ in 0..<maxChunks {
             guard let header = file.bytes(at: at, count: 24) else { return false }
             let length = littleEndian(header[16..<24])
             let left = file.size - at
-            if id(header[0..<4]) == "data" { return length > left && length <= UInt64(Int64.max) }
+            if id(header[0..<4]) == "data" { return length > left && length < UInt64(Int64.max) }
             guard length >= 24, length < left else { return false }
             at += (length + 7) / 8 * 8
         }

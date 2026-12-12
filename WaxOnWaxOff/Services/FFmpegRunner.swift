@@ -83,6 +83,18 @@ enum FFmpegRunner {
         return d
     }
 
+    /// The length of a WAV the app has just rendered, which must have some.
+    /// FFmpeg exits 0 after reading nothing at all, as from an RF64 recording
+    /// whose size was never filled in, and leaves a WAV that is only a header.
+    /// ffprobe gives no length for one in 24-bit, and one sample for one in
+    /// float, so anything under a millisecond counts as nothing.
+    static func renderedDuration(ffprobe: String, url: URL) async throws -> TimeInterval {
+        let duration = await audioStreamDuration(ffprobe: ffprobe, url: url)
+        try Task.checkCancellation()
+        guard let duration, duration >= 0.001 else { throw ProcessingError.noAudioRead }
+        return duration
+    }
+
     /// Capture stdout — used for ffprobe, which writes its output to stdout.
     /// - Parameter fileDuration: see `run(exe:args:fileDuration:)`.
     static func captureStdout(exe: String, args: [String], fileDuration: TimeInterval? = nil) async throws -> String {

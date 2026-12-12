@@ -354,7 +354,7 @@ actor DeliveryProcessor {
         // The length from here on. `fileDuration` is what the source claims,
         // which for raw AAC or an MP3 with no Xing header is a guess from the
         // bitrate: chapters bounded by it were dropped from audio that had them.
-        let renderedDuration = await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: wavTempURL)
+        let renderedDuration = try await FFmpegRunner.renderedDuration(ffprobe: tools.ffprobe, url: wavTempURL)
         let sourceIssue = SourceIssue.assess(
             readLog: readLog,
             sourceDuration: await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: url),
