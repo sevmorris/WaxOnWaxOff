@@ -4,16 +4,19 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
-Loud mixes are no longer clipped on the way through, in either mode, and recordings that were cut off are caught in more formats.
+## [2.22.2] — 2026-12-11
+
+Recordings that were cut off are caught in more formats, and loud mixes are no longer clipped on the way through, in either mode. If you use **Move originals to Trash when done**, check the Trash for any original whose output is shorter than you expect before you empty it.
 
 **Fixed**
-- **The filters clipped loud mixes.** The high-pass filter and phase rotation can lift the peaks of a loud, limited mix past full scale, and in a 16-bit or 24-bit file those peaks were cut flat. Both modes now run the whole chain in floating point, where the peaks survive until the gain or the limiter brings them down. An ordinary voice track comes out the same as before. The mixes this changes are those around −10 LUFS or louder with peaks near full scale; with Loudness Norm off, WaxOn's output of such a mix can be a little quieter than before, because its true peaks now count toward the −1.0 dBTP ceiling.
-- **A surround file folded to mono could come out about 10 dB too loud.** WaxOn scaled the downmix of a 16-bit or 24-bit file but not of an AAC or float one. The two now come out at the same level.
 - **Some recordings that were cut off still passed as whole.** 2.22.1 warns about a file that ends too early, but it missed most uncompressed `.caf` files, an occasional 16-bit or 24-bit WAV, depending on where the cut fell, and some fragmented MP4s. With **Move originals to Trash when done** on, the original could go to the Trash. Both modes now read the file's own header to see whether the audio it promises is there. A file that does not store its length still gives nothing to check against.
 - **A complete WAV from a streaming recorder was reported as cut short.** Tools such as SoX and `arecord` leave a placeholder where the size goes when they write to a pipe, and 2.22.1 took it for a real one.
+- **The filters clipped loud mixes.** The high-pass filter and phase rotation can lift the peaks of a loud, limited mix past full scale, and in a 16-bit or 24-bit file those peaks were cut flat. Both modes now run the whole chain in floating point, where the peaks survive until the gain or the limiter brings them down. An ordinary voice track comes out the same as before. The mixes this changes are those around −10 LUFS or louder with peaks near full scale; with Loudness Norm off, WaxOn's output of such a mix can be quieter than before, by 1.8 dB in one very loud test, because its true peaks now count toward the −1.0 dBTP ceiling.
+- **A surround file folded to mono could come out about 10 dB too loud.** WaxOn scaled the downmix of a 16-bit or 24-bit file but not of an AAC or float one. The two now come out at the same level.
 - **Help ▸ Send Feedback… opened a part of the website that no longer exists.** It is now one item with Report an Issue…, which opens a new issue on GitHub.
 
 **Documentation**
+- The manual's Damaged Files sections mention the check on the file's header.
 - The theory page said the whole chain ran in floating point, which was not so for 16-bit and 24-bit files. It now explains how it does.
 
 **Developer**
