@@ -4,6 +4,19 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+WaxOff now applies one gain to the whole file, every time. Before, it could change the level from moment to moment in a mix with a wide loudness range or a loud peak. Such a mix can sound different from the one 2.22.2 made.
+
+**Changed**
+- **WaxOff no longer compresses any mix.** It asked FFmpeg's `loudnorm` filter for one constant gain, but the filter refused when the loudness range was over 9 LU, or when the gain would have put even one peak slightly over the ceiling, and then raised the quiet parts and lowered the loud ones. In a test with peaks 0.5 dB over, a fifth of the speech moved by more than 0.5 dB. WaxOff now applies the gain itself. The limiter takes care of the peaks, and the rest of the file is left alone. An uneven mix therefore stays uneven: level it in the mix, or use WaxOn's Dynamic Leveling on the recordings. A mix that already got one constant gain comes out the same as before.
+- **The true-peak limiter holds its ceiling better.** When a peak would go past the ceiling, a second limiter at 4× oversampling follows the first. On the sharpest test sounds, the output had gone up to 0.9 dB over the ceiling.
+- **The Console warnings are new.** One appears when the loudness range is over 9 LU, and one when a peak would be more than 3 dB over the ceiling, since the output can then be quieter than the target.
+
+**Documentation**
+- The website, the manual, the theory page and the app's help describe the one gain, and no longer the cases where it did not apply.
+
+**Developer**
+- `LoudnormMeasurements` holds only measurements, with `gain(toReach:)`, `peakExcess(targetLUFS:ceiling:)` and `advice(targetLUFS:ceiling:)`. The prediction of `loudnorm`'s fallback and the check against its `normalization_type` are gone. `FFmpegFilters.truePeakLimiter` builds WaxOff's WAV limiter. `WaxOffSettings.lra` is gone; saved settings and presets that hold one still load.
+
 ## [2.22.2] — 2026-12-11
 
 A recording that the app could not read no longer counts as a success, recordings that were cut off are caught in more formats, and loud mixes are no longer clipped on the way through. If you use **Move originals to Trash when done**, then before you empty the Trash, look in it for any original whose output is empty or shorter than you expect.

@@ -498,14 +498,14 @@
       <div class="chain-row">
         <div class="chain-node">Phase Rotation<br><span style="font-size:0.75rem;font-weight:400;">200 Hz allpass</span></div>
         <div class="chain-arrow">→</div>
-        <div class="chain-node">Loudnorm<br><span style="font-size:0.75rem;font-weight:400;">two-pass EBU R128</span></div>
+        <div class="chain-node">Constant Gain<br><span style="font-size:0.75rem;font-weight:400;">two-pass EBU R128</span></div>
         <div class="chain-arrow">→</div>
-        <div class="chain-node">2× Oversample Limit<br><span style="font-size:0.75rem;font-weight:400;">safety backstop</span></div>
+        <div class="chain-node">Oversampled Limit<br><span style="font-size:0.75rem;font-weight:400;">peaks above the ceiling</span></div>
         <div class="chain-arrow">→</div>
         <div class="chain-node optional">Encode MP3<br><span style="font-size:0.75rem;font-weight:400;">2× oversample limiter</span></div>
       </div>
     </div>
-    <p style="font-size:0.85rem;color:var(--muted);">Phase rotation runs in both the analysis and render passes so the loudnorm TP measurement matches the output waveform. Loudnorm is skipped when pass 1 detects silence or near-silence. The WAV-path limiter is a backstop for inter-sample peaks loudnorm's linear mode missed; on most material it doesn't engage. Dashed nodes are optional. Output: 24-bit WAV and/or MP3.</p>
+    <p style="font-size:0.85rem;color:var(--muted);">Phase rotation runs in both the analysis and render passes so the true-peak measurement matches the output waveform. The gain is skipped when pass 1 detects silence or near-silence. The WAV-path limiter engages only when the gain would put a peak above the ceiling. Dashed nodes are optional. Output: 24-bit WAV and/or MP3.</p>
 
   </section>
 
@@ -568,14 +568,13 @@
 
     <h3>Loudness Range (LRA)</h3>
     <p>LRA measures the spread between loud and quiet sections of a program (its macro-dynamics) in Loudness Units. It is computed as the difference between the 95th and 10th percentiles of the short-term loudness distribution (after gating). EBU R128 does not mandate a specific LRA target but recommends keeping it below 18 LU for broadcast.</p>
-    <p>WaxOff passes an LRA value to the <code>loudnorm</code> filter. In <strong>dynamic mode</strong> (<code>linear=false</code>), the LRA target controls how aggressively the filter constrains macro-dynamics — lower values compress more, higher values relax the constraint. WaxOff never <em>selects</em> dynamic mode for pass 2: it sets <code>linear=true</code>, which applies a single constant gain offset and preserves the source's macro-dynamics — whenever FFmpeg grants that request. It does not always; see <em>A limitation of <code>linear=true</code></em> below.</p>
-    <p>WaxOn does not run <code>loudnorm</code> at all — it measures integrated loudness once with <code>ebur128</code> and applies a single constant gain, which is what an ingest stage needs. WaxOff passes <code>LRA=9</code> by default (<code>WaxOffSettings.lra</code>, no UI control) — this value is required by the filter string but does <em>not</em> constrain delivery dynamics in linear mode — though it is also the threshold that decides whether linear mode is granted at all. Pass 1 still <em>measures</em> and logs <code>input_lra</code>, which is useful for assessing how dynamic a mix is before delivery.</p>
+    <p>Neither mode changes a file's LRA to suit a target: both normalize with one constant gain, which moves every part of the file by the same amount. WaxOff measures LRA and writes it to the Console, and points out a value over 9 LU. Well-balanced speech usually reads 6–10 LU; a wider mix often means that one speaker sits well below another, or that music swells far above the talk.</p>
 
     <h3 id="short-term">Short-Term Loudness and the Waveform Colours</h3>
     <p>EBU Tech 3341 defines <em>short-term loudness</em> as the loudness of a 3 s sliding window: the same K-weighting as integrated loudness, with no gating. The analyzer builds it from the 100 ms hops that make up its 400 ms gating blocks. It keeps the K-weighted energy of every hop, summed over channels, and a sliding sum of 30 hops gives one 3 s window every 100 ms. Each window reads −0.691 + 10·log₁₀ of its mean square, so a steady signal reads the same short-term and integrated loudness. A file shorter than 3 s has no full window, and so no short-term loudness.</p>
     <p>The waveform has about 500 buckets across the whole file, so one bucket spans a few milliseconds of a short clip or several seconds of an hour-long episode. Each bucket takes the loudest window whose centre falls inside it, which makes the hottest bucket exactly the stretch the LOUDEST stat names. A bucket that no window centre reaches (the first and last 1.5 s, or most buckets of a short file) takes the window centred nearest it. LOUDEST itself is the maximum of the series and the start of that window; the earliest wins a tie.</p>
     <p>The colour is a bucket's short-term loudness minus the file's integrated loudness, from −12 to +6 LU, clamped at both ends. It is relative rather than absolute so that a raw recording at −30 LUFS and a finished mix at −16 LUFS both use the whole scale: what it shows is where a file departs from its own average. Integrated loudness is gated and short-term loudness is not, so pauses fall far below −12 LU and sit at the cool end. The scale runs cool to hot, from blue through violet and magenta to red in light mode, or to orange and yellow in dark mode, and its lightness changes steadily with loudness, darkening toward loud on a light background and brightening on a dark one. The order therefore reads by lightness alone, in colour-blind vision or in greyscale, and the loudest stretches always carry the most contrast.</p>
-    <p>A constant gain moves short-term and integrated loudness together, so it leaves the colours as they were. That covers WaxOn's loudness normalization and WaxOff's linear <code>loudnorm</code>. What changes them is processing that moves some parts of a file more than others: WaxOn's <a href="#dynamic-leveling">Dynamic Leveling</a>, the limiter where it engages, and WaxOff's fallback to dynamic normalization.</p>
+    <p>A constant gain moves short-term and integrated loudness together, so it leaves the colours as they were. That covers WaxOn's loudness normalization and WaxOff's. What changes them is processing that moves some parts of a file more than others: WaxOn's <a href="#dynamic-leveling">Dynamic Leveling</a> and the limiter where it engages.</p>
 
     <h3 id="matched-playback">Level-Matched Playback</h3>
     <p>Listeners hear a louder version of the same audio as better, so a comparison of a source with its output that changes the level too mostly measures the level. Playback therefore runs both files at once, started at the same instant, and switching sides only ramps the two volumes over 30 ms: the position never moves, and neither file is reopened. Match Loudness then turns the louder side down by the difference between the two files' integrated loudness, the gated BS.1770 figure the stats strip already shows. It never turns a side up, so matching cannot push a file into clipping.</p>
@@ -586,7 +585,7 @@
   <section id="two-pass">
     <h2>Two-Pass Normalization</h2>
 
-    <p>EBU R128 integrated loudness requires the complete file to compute. It is a time-integrated measurement. You cannot know the correct gain adjustment until after you have read every sample. This makes single-pass normalization impossible for linear (non-dynamic) mode. WaxOff solves this with the two-pass approach below. WaxOn needs only the measuring half: it reads the file once with <code>ebur128</code> and applies the gain itself, so no second <code>loudnorm</code> pass is involved — see <a href="#waxon-design">Constant Gain, No Dynamics</a>.</p>
+    <p>EBU R128 integrated loudness requires the complete file to compute. It is a time-integrated measurement. You cannot know the correct gain adjustment until after you have read every sample. So one gain for the whole file takes two passes: one to measure, one to apply. WaxOn works the same way on its intermediate file — see <a href="#waxon-design">Constant Gain, No Dynamics</a>.</p>
 
     <h3>Pass 1: Analysis</h3>
     <p>FFmpeg's <code>loudnorm</code> filter reads the entire file and prints a JSON block to stderr containing:</p>
@@ -595,27 +594,22 @@
       <li><code>input_tp</code>: measured true peak</li>
       <li><code>input_lra</code>: measured loudness range</li>
       <li><code>input_thresh</code>: gating threshold used</li>
-      <li><code>target_offset</code>: computed gain offset to reach the target</li>
     </ul>
     <p>The output is discarded (<code>-f null</code>); only the measurements matter. The app parses the JSON from stderr and stores the values.</p>
 
-    <h3>Pass 2: Linear Normalization</h3>
-    <p>The same filter runs again, this time with the measured values injected back in and <code>linear=true</code> set:</p>
-    <pre><code>loudnorm=I={target}:TP={tp}:LRA={lra}
-  :measured_I={inputI}:measured_TP={inputTP}
-  :measured_LRA={inputLRA}:measured_thresh={inputThresh}
-  :offset={targetOffset}:linear=true</code></pre>
+    <h3>Pass 2: One Constant Gain</h3>
+    <p>The gain is the target loudness minus the measured loudness, and FFmpeg's <code>volume</code> filter applies it to every sample in 64-bit float:</p>
+    <pre><code>volume={target − input_i}dB:precision=double</code></pre>
+    <p>A source at −24 LUFS with a target of −18 LUFS gets +6 dB from the first sample to the last. The spread between its quiet and loud parts, its transients and its stereo image stay as they were. The measured true peak moves by the same amount, so WaxOff knows before it renders whether a peak will pass the ceiling, and leaves those to the <a href="#true-peak">limiter</a>.</p>
 
-    <h3>Why <code>linear=true</code> Matters</h3>
-    <p>The <code>loudnorm</code> filter has two modes:</p>
+    <h3>Why Not <code>loudnorm</code>'s Own Normalization</h3>
+    <p><code>loudnorm</code> can apply the gain too, and WaxOff used it for that up to version 2.22. It has two modes:</p>
     <ul>
-      <li><strong>Dynamic mode</strong> (default, <code>linear=false</code>): applies time-varying gain. This is a form of dynamic range processing where quieter passages are boosted more and louder passages less. It introduces subtle distortion and changes the character of the audio. Intended for live streaming where only one pass is possible.</li>
-      <li><strong>Linear mode</strong> (<code>linear=true</code>): applies a single, constant gain offset across the entire file. No dynamic processing, no change to transients or stereo image. The measured <code>target_offset</code> tells the filter exactly what gain to apply. This holds when FFmpeg grants linear mode; see the limitation below.</li>
+      <li><strong>Dynamic mode</strong> (its default): a gain that varies over time, raising quieter passages more than louder ones. It is made for live streams, where only one pass is possible.</li>
+      <li><strong>Linear mode</strong> (<code>linear=true</code>): one constant gain.</li>
     </ul>
-    <p>WaxOff requests linear mode for pass 2. For mastering and delivery, this is the only correct approach. The goal is level adjustment, not dynamics processing.</p>
-
-    <h3>A limitation of <code>linear=true</code></h3>
-    <p>Setting <code>linear=true</code> is a request, not a guarantee. FFmpeg grants it only when <strong>both</strong> conditions hold: the measured loudness range is at or below the configured <code>LRA</code>, and the linear gain would not push true peak past the <code>TP</code> target. If either fails, the filter silently falls back to <strong>dynamic</strong> normalization for that file — overriding what was asked for. Dynamic mode applies time-varying gain: it lands somewhat under the integrated target and <em>reduces the file's loudness range</em> toward the <code>LRA</code> value, which is precisely the macro-dynamic processing linear mode exists to avoid. The visible symptom is a delivered file reading noticeably below the target LUFS in the stats panel. WaxOff passes <code>LRA=9</code>, so mixes with music beds or wide level variation between speakers can take this path. WaxOn cannot, because it calls no <code>loudnorm</code>. WaxOff examines the pass-1 measurements. If the app finds that FFmpeg will use dynamic mode, the app writes a warning to the console.</p>
+    <p>But <code>linear=true</code> is a request, not an instruction. FFmpeg refuses it when the measured loudness range is over the filter's <code>LRA</code> setting, or when the gain would put the true peak past the ceiling even slightly, and uses dynamic mode for that file instead. A mix with music beds, uneven speakers or one loud laugh could be compressed this way. In one test, peaks only 0.5 dB over the ceiling were enough to move the level of a fifth of the speech by more than 0.5 dB. Applying the gain directly leaves nothing to refuse: the limiter takes care of those peaks, and the rest of the file keeps its gain.</p>
+    <p>The trade is that an uneven mix stays uneven. Evening it out is a decision for the mix, or for WaxOn's <a href="#dynamic-leveling">Dynamic Leveling</a> before it, and not something delivery should do unasked.</p>
   </section>
 
   <!-- True Peak -->
@@ -654,7 +648,7 @@
     <p>At 2× the sample rate, new samples are interpolated midway between each original pair. These interpolated values approximate the continuous waveform reconstruction and capture most inter-sample peaks. The limiter can see and attenuate them. When downsampled back, the true peaks of the resulting file are controlled.</p>
     <details class="callout callout-impl">
       <summary><span class="callout-cat">Under the Hood</span> Why 2× and not 4×</summary>
-      <p>2× oversampling catches the vast majority of inter-sample peaks in practice. The ITU-R BS.1770-4 true peak measurement algorithm itself uses 4× oversampling for maximum accuracy, but for a limiter (which only needs to prevent peaks from exceeding a threshold), 2× provides sufficient control. 4× oversampling is used in some mastering workflows to catch pathological edge cases, but the returns diminish quickly: the additional ISPs caught between 2× and 4× are typically less than 0.2 dB on real-world program material. For voice content with limited high-frequency energy near Nyquist, 2× is more than adequate.</p>
+      <p>2× oversampling catches the vast majority of inter-sample peaks in practice. The ITU-R BS.1770-4 true peak measurement algorithm itself uses 4× oversampling for maximum accuracy, but for a limiter (which only needs to prevent peaks from exceeding a threshold), 2× provides sufficient control. 4× oversampling is used in some mastering workflows to catch pathological edge cases, but the returns diminish quickly: the additional ISPs caught between 2× and 4× are typically less than 0.2 dB on real-world program material. For voice content with limited high-frequency energy near Nyquist, 2× is more than adequate. Where WaxOff's limiter has real work to do, a second limiter at 4× follows it, for a different reason: see <em>WAV-path limiter</em> below.</p>
     </details>
 
     <h3>WaxOn Limiter Settings</h3>
@@ -670,18 +664,19 @@
     </details>
 
     <h3>WaxOff Limiters</h3>
-    <p>WaxOff's loudnorm filter targets true peak via its <code>TP</code> parameter, but this is a soft target. The filter's internal gain calculation accounts for it, but it does not guarantee a hard ceiling. In practice, the loudnorm output can exceed the TP target by up to ~0.5–1.0 dB in edge cases — particularly on dynamic material where inter-sample peaks slip past loudnorm's analysis. WaxOff applies a brick-wall limiter on both output paths to enforce the user's true-peak target reliably.</p>
+    <p>A constant gain moves the peaks along with everything else, so a mix with loud moments can end up above the ceiling. WaxOff applies a brick-wall limiter on both output paths to hold the user's true-peak target.</p>
 
     <details class="callout callout-impl">
       <summary><span class="callout-cat">Under the Hood</span> WAV-path limiter</summary>
-      <p>A 2× oversampled true-peak limiter runs after loudnorm in the WAV render filter chain:</p>
+      <p>An oversampled true-peak limiter runs after the gain in the WAV render filter chain:</p>
       <ul>
-        <li><strong>Ceiling</strong>: matches the user's true-peak setting exactly. Loudnorm's linear-mode TP analysis aims to hit the same target via gain reduction; the limiter only acts on what slips past it.</li>
-        <li><strong>attack=5 ms, release=50 ms</strong>: same parameters as WaxOn's limiter — fast enough to catch transients, slow enough to stay transparent on voice. On a well-mixed source the limiter doesn't engage, so these parameters rarely matter in practice.</li>
+        <li><strong>Ceiling</strong>: matches the user's true-peak setting exactly. When the measured peak plus the gain stays below it, the limiter has nothing to do.</li>
+        <li><strong>attack=5 ms, release=50 ms</strong>: same parameters as WaxOn's limiter — fast enough to catch transients, slow enough to stay transparent on voice. It turns down the peak and a fraction of a second around it, and leaves the rest of the file alone.</li>
         <li>2× oversampling at <code>2 × sample rate</code> for true-peak accuracy.</li>
+        <li><strong>A second limiter at 4×</strong>, only when a peak would pass the ceiling. Resampling back to the output rate filters the limited signal, and can lift some peaks over the ceiling again: by a few tenths of a dB on claps, and by up to 1.4 dB on bursts of noise. The second limiter takes those off.</li>
       </ul>
-      <p>The limiter is a safety backstop, not a loudness maximizer. WaxOff doesn't push gain above what loudnorm calculated; the limiter exists so the user can trust that the rendered WAV will not exceed the configured ceiling.</p>
-      <p>A consequence: if enough inter-sample peaks require attenuation, the output integrated loudness lands slightly below the configured LUFS target — typically less than 0.5 LU on well-mixed material when pass 2 runs in linear mode. (When loudnorm falls back to dynamic normalization the shortfall is larger and comes from that fallback rather than the limiter — see <em>A limitation of <code>linear=true</code></em>.) This is correct behavior. Slightly under target with a clean True Peak ceiling is better than exactly on target with inter-sample clipping risk at the streaming encoder.</p>
+      <p>The limiter is there for the peaks, not to make the file louder. WaxOff never adds gain to make up for it; the limiter exists so the user can trust the configured ceiling.</p>
+      <p>A consequence: when the limiter takes a lot off, the output lands below the configured LUFS target. In tests on speech with sudden loud moments, peaks 3 dB over the ceiling cost about 0.2 LU, and peaks 6 dB over about 1 LU; dense, percussive material costs more. The Console warns when a peak would be more than 3 dB over. Slightly under target with a clean true-peak ceiling is better than exactly on target with clipping at the streaming encoder, and a lower target needs less limiting.</p>
     </details>
 
     <details class="callout callout-impl">
@@ -826,7 +821,7 @@
 
     <h3>Phase Rotation at the Delivery Stage</h3>
     <p>WaxOff applies the same allpass filter at the same frequency, but the context is different. By the time audio reaches WaxOff it is a finished, summed mix — every track has been combined, leveled, and committed to a single stereo file — so the per-track bleed concerns above no longer apply. The filter operates on the summed program, exactly the recommended approach when multi-mic bleed is a concern at the WaxOn stage.</p>
-    <p>The case for phase rotation is actually stronger at the delivery stage than at ingest. Music beds, stingers, archival clips, and broadcast inserts in a podcast mix tend to be more asymmetric than solo voice — bass-heavy program material, sustained low notes, and pre-mastered loud sources all introduce waveform asymmetry that the WaxOff limiter would otherwise have to absorb. Reducing crest factor before loudnorm's TP measurement means the pass-1 measurement reflects the actual peak budget of the rendered output, so the pass-2 linear gain correction is accurate. Without it, loudnorm measures the peaks of the un-rotated signal and constrains the gain to that (lower) peak budget, producing an output that fails to hit the target LUFS by the headroom phase rotation would have recovered. WaxOff applies phase rotation unconditionally for this reason — there is no toggle, since at the delivery stage there is no scenario in which skipping it produces a better result.</p>
+    <p>The case for phase rotation is actually stronger at the delivery stage than at ingest. Music beds, stingers, archival clips, and broadcast inserts in a podcast mix tend to be more asymmetric than solo voice — bass-heavy program material, sustained low notes, and pre-mastered loud sources all introduce waveform asymmetry that the WaxOff limiter would otherwise have to absorb. Reducing crest factor before the pass-1 measurement means the gain leaves fewer peaks above the ceiling for the limiter to take off, and that the measured peak is the one the limiter will see. WaxOff applies phase rotation unconditionally for this reason — there is no toggle, since at the delivery stage there is no scenario in which skipping it produces a better result.</p>
 
     <h3>Stereo Recordings and Channel Coherence</h3>
     <p>WaxOn applies phase rotation as a single allpass filter across the full signal — both channels receive exactly the same coefficients simultaneously, so the inter-channel phase relationship that defines the stereo image is preserved. The allpass filter operates correctly on stereo input by design and needs no per-channel split or other special handling.</p>
@@ -898,7 +893,7 @@
     <p>The mode needs exactly two channels. A mono source, or one with more than two, falls back to a single mono file and says so in the console rather than guessing at what the user meant.</p>
 
     <h3>Constant Gain, No Dynamics</h3>
-    <p>With Loudness Norm on, WaxOn measures integrated loudness once with <code>ebur128</code> and applies a single constant gain — no macro-dynamic compression, and no dependence on <code>loudnorm</code>'s two-pass machinery or its dynamic-mode fallback. A staging file only needs to arrive at a consistent level; measuring once and applying one gain does that, and measured no less accurately than the two-pass path it replaced.</p>
+    <p>With Loudness Norm on, WaxOn measures integrated loudness once with <code>ebur128</code> and applies a single constant gain — no macro-dynamic compression. A staging file only needs to arrive at a consistent level; measuring once and applying one gain does that. WaxOff normalizes the same way.</p>
     <p>This is intentional for ingest. WaxOn is a pre-editing tool. You want your recordings to arrive at your DAW at consistent levels, but with their original dynamic character intact. Any dynamic processing at this stage would fight against the compression and automation you'll apply during editing.</p>
 
     <h3>Default Loudness Norm Target: −30 LUFS</h3>
@@ -919,16 +914,15 @@
     <h2>WaxOff Design Rationale <span class="mode-badge mode-waxoff">WaxOff</span></h2>
 
     <h3>Stereo Output and Mono Delivery</h3>
-    <p>WaxOff outputs 2-channel stereo by default. Mono input is accepted: WaxOff upmixes it to dual-mono as the first filter stage — before phase rotation and loudnorm. Both the pass-1 loudness measurement and the pass-2 gain correction then operate on the stereo signal, so the output lands at the configured LUFS target regardless of whether the source was mono or stereo.</p>
-    <p>The position of the upmix matters. The intuitive approach — normalize, then duplicate channels — produces output that reads approximately 3 LU above target. The reason: loudnorm's gain correction is computed against the mono signal. When <code>-ac 2</code> then duplicates the channels at encode time, the stereo loudness measurement sums both channels' energy; a dual-mono file where L and R carry identical content reads louder than the mono signal the gain was chosen for. Moving the upmix before loudnorm avoids this: both passes normalize the stereo signal they will actually output.</p>
-    <p>Mono delivery is the inverse. When the Channels control selects mono for a mono source, the upmix is skipped outright — not applied and then undone — in both the analysis and render passes. With no dual-mono pair created at any point, the +3 LU quirk above simply does not arise: there is nothing to correct for. Loudnorm measures and normalizes the native single channel, and the output is written as that one channel. The same invariant holds as in the dual-mono case — both passes operate on an identical channel layout, so the pass-1 gain stays valid for the pass-2 render. The control is batch-wide rather than per-file: it is offered only when every loaded source is mono, so the choice unambiguously applies to the whole run. And it is not a downmix — a stereo source is always delivered as stereo, untouched by this setting.</p>
+    <p>WaxOff outputs 2-channel stereo by default. Mono input is accepted: WaxOff upmixes it to dual-mono as the first filter stage — before phase rotation and the measurement. Both the pass-1 loudness measurement and the pass-2 gain correction then operate on the stereo signal, so the output lands at the configured LUFS target regardless of whether the source was mono or stereo.</p>
+    <p>The position of the upmix matters. The intuitive approach — normalize, then duplicate channels — produces output that reads approximately 3 LU above target. The reason: the gain is computed against the mono signal. When <code>-ac 2</code> then duplicates the channels at encode time, the stereo loudness measurement sums both channels' energy; a dual-mono file where L and R carry identical content reads louder than the mono signal the gain was chosen for. Moving the upmix before the measurement avoids this: both passes normalize the stereo signal they will actually output.</p>
+    <p>Mono delivery is the inverse. When the Channels control selects mono for a mono source, the upmix is skipped outright — not applied and then undone — in both the analysis and render passes. With no dual-mono pair created at any point, the +3 LU quirk above simply does not arise: there is nothing to correct for. WaxOff measures and normalizes the native single channel, and the output is written as that one channel. The same invariant holds as in the dual-mono case — both passes operate on an identical channel layout, so the pass-1 gain stays valid for the pass-2 render. The control is batch-wide rather than per-file: it is offered only when every loaded source is mono, so the choice unambiguously applies to the whole run. And it is not a downmix — a stereo source is always delivered as stereo, untouched by this setting.</p>
 
     <h3>No High-Pass Filter</h3>
     <p>WaxOff doesn't include a high-pass filter. By the time a mix reaches WaxOff, it has presumably been edited and processed in a DAW. High-pass filtering, EQ, and cleanup are part of the editing workflow. WaxOff assumes the mix is already correct and applies only the normalization needed for delivery.</p>
 
-    <h3>LRA=9 (measured, not constrained)</h3>
-    <p>WaxOff passes <code>LRA=9</code> to the <code>loudnorm</code> filter string. The value lives in <code>WaxOffSettings.lra</code> (default 9.0) but has no UI control — it is not user-configurable in normal use.</p>
-    <p>Because WaxOff always requests <code>linear=true</code> for pass 2, this LRA target is not <em>intended</em> to apply macro-dynamic compression at delivery. When the request is granted, pass 2 is a single linear gain offset and the mix's loud/quiet spread is preserved. Pass 1 still measures and reports <code>input_lra</code>, which appears in the processing log — useful for checking whether a finished mix sits in a typical podcast range (roughly 6–10 LU for well-balanced speech content). If dynamic loudnorm normalization were ever needed, it would require <code>linear=false</code>; WaxOff deliberately never selects that mode — though FFmpeg can fall back to it, see <em>A limitation of <code>linear=true</code></em>.</p>
+    <h3>Loudness Range Is Measured, Not Changed</h3>
+    <p>Pass 1 reports the mix's loudness range, which appears in the processing log — useful for checking whether a finished mix sits in a typical podcast range (roughly 6–10 LU for well-balanced speech content). WaxOff has no setting for it and never reduces it. A mix over 9 LU gets a note in the Console, since listeners in a car or on a train may lose its quiet parts; leveling it is a job for the mix.</p>
 
     <h3>Delivery Targets</h3>
     <p style="font-size:0.85rem;color:var(--muted);margin-bottom:14px;">Every figure below is cited to the platform's own documentation or to the governing specification. Where a platform publishes nothing, the table says so rather than repeating a number from secondary sources — which is the case for YouTube.</p>
@@ -1067,12 +1061,12 @@
     <p>The RMS stat uses a <strong>mono fold-down</strong> before squaring: each stereo frame is summed to (L+R)/2 before the RMS accumulation. For correlated material (mono or near-mono sources) this closely tracks per-channel power, but for wide or decorrelated stereo the fold-down under-reads true RMS by up to 3 dB, and for out-of-phase material it collapses toward −∞. Because Peak is the per-channel maximum (not a fold-down), Crest (Peak − RMS) reads higher than expected on wide mixes and substantially higher on phase-problematic sources. This is a known characteristic of the stat, not a measurement error.</p>
 
     <h3>Processing: FFmpeg's Measurements</h3>
-    <p>Actual normalization is driven by FFmpeg. WaxOff uses the <code>loudnorm</code> filter in a two-pass pipeline; WaxOn measures with the <code>ebur128</code> filter and applies one constant gain. In both modes the gain is derived from FFmpeg's measurements, not from the stats panel values.</p>
+    <p>Actual normalization is driven by FFmpeg. WaxOff measures with the <code>loudnorm</code> filter and WaxOn with <code>ebur128</code>, and each applies one constant gain. In both modes the gain is derived from FFmpeg's measurements, not from the stats panel values.</p>
 
     <h3>Why They Can Differ</h3>
     <ul>
       <li><strong>Different implementations</strong>: pyloudnorm-aligned Swift analyzer vs FFmpeg's <code>ebur128</code> (WaxOn) and <code>loudnorm</code> (WaxOff) — all BS.1770-compliant, but not bit-identical.</li>
-      <li><strong>Pre-processing in WaxOff</strong>: WaxOff's loudnorm analysis includes the 200 Hz allpass; the stats panel does not apply phase rotation before measuring LUFS.</li>
+      <li><strong>Pre-processing in WaxOff</strong>: WaxOff's analysis includes the 200 Hz allpass; the stats panel does not apply phase rotation before measuring LUFS.</li>
       <li><strong>FLOOR vs LUFS</strong>: FLOOR uses high-pass filtered mono blocks — 80 Hz or 20 Hz, tracking the WaxOn High Pass toggle at analysis time; fixed 80 Hz in WaxOff — while LUFS in the stats panel uses unfiltered K-weighted audio.</li>
     </ul>
     <p>Use the stats panel to compare files and spot problems (hot peaks, high noise floor, low LUFS). Trust the processing log's <code>measured:</code> line for what the processing actually measured.</p>
@@ -1191,7 +1185,7 @@
         <tr>
           <td>LRA</td>
           <td>—</td>
-          <td>9 LU in code only; no effect in linear mode — but it gates whether linear mode applies</td>
+          <td>Measured, never changed; the Console points out a value over 9 LU</td>
         </tr>
         <tr>
           <td>Output channels</td>
@@ -1208,7 +1202,7 @@
     <h2>Edge Cases &amp; Limits</h2>
 
     <h3>Silent or Near-Silent Input</h3>
-    <p>Each mode detects silence or near-silence from its own measurement. WaxOn's <code>ebur128</code> reading floors at exactly −70 LUFS, the BS.1770 absolute gate; with Loudness Norm on, WaxOn treats that floor as nothing to measure, applies no gain rather than boosting silence toward the target, and still runs the limiter. WaxOff's <code>loudnorm</code> pass 1 reports non-finite measurements (<code>-inf</code>, <code>inf</code>, or NaN); pass 2 is skipped, and WaxOff still applies phase rotation and the brick-wall limiter but no loudnorm gain. Either way a warning is logged.</p>
+    <p>Each mode detects silence or near-silence from its own measurement. WaxOn's <code>ebur128</code> reading floors at exactly −70 LUFS, the BS.1770 absolute gate; with Loudness Norm on, WaxOn treats that floor as nothing to measure, applies no gain rather than boosting silence toward the target, and still runs the limiter. WaxOff's <code>loudnorm</code> pass 1 reports non-finite measurements (<code>-inf</code>, <code>inf</code>, or NaN); WaxOff then applies no gain, and still applies phase rotation and the brick-wall limiter. Either way a warning is logged.</p>
 
     <h3>Short Clips</h3>
     <ul>
@@ -1251,20 +1245,16 @@
           <td>Lower crest factor → the measurement sees the peaks the output will have → limiter works less hard → more transparent output</td>
         </tr>
         <tr>
-          <td>Two-pass loudnorm with linear=true (WaxOff)</td>
-          <td>Single-pass normalization is inaccurate; linear mode applies a clean gain offset with no dynamic processing</td>
+          <td>Two passes and one constant gain (WaxOff)</td>
+          <td>The right gain is only known once the whole file is measured; applying it directly cannot fall back to dynamic processing, as <code>loudnorm</code>'s own normalization does</td>
         </tr>
         <tr>
           <td>One ebur128 measurement and one constant gain (WaxOn)</td>
-          <td>An ingest file only needs a consistent level; measuring once and applying the gain directly lands on target at least as accurately as two loudnorm passes, in about a third of the time, with no dynamic-mode fallback</td>
+          <td>An ingest file only needs a consistent level; measuring once and applying the gain directly lands on target at least as accurately as two loudnorm passes, in about a third of the time</td>
         </tr>
         <tr>
           <td>Noise floor estimation</td>
           <td>10th percentile of HPF'd mono block RMS (cutoff tracks the WaxOn High Pass toggle: 80 Hz on, 20 Hz off; fixed 80 Hz in WaxOff) identifies background noise level. Color-coded warnings alert users when noise may affect loudness accuracy.</td>
-        </tr>
-        <tr>
-          <td>LRA=9 in WaxOff</td>
-          <td>A parameter the loudnorm filter string requires; with <code>linear=true</code> granted in pass 2 it does not constrain macro-dynamics, but a mix whose loudness range exceeds it is normalized dynamically instead. WaxOn calls no loudnorm and passes no LRA</td>
         </tr>
         <tr>
           <td>Fixed −1.0 ceiling (WaxOn)</td>
@@ -1276,7 +1266,7 @@
         </tr>
         <tr>
           <td>Brick-wall limiter on WAV path (WaxOff)</td>
-          <td>Loudnorm linear-mode TP is a soft target — inter-sample peaks can slip past its analysis; a 2× oversampled limiter at the user's TP target enforces the ceiling reliably so the rendered WAV honors the configured true peak</td>
+          <td>One gain can put a peak above the ceiling; an oversampled limiter at the user's TP target turns down that peak and leaves the rest of the file alone. A second one at 4× follows when there is limiting to do, since resampling lifts some peaks again</td>
         </tr>
         <tr>
           <td>MP3 limiter at TP − 1 dB (WaxOff)</td>

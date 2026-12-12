@@ -56,7 +56,7 @@ The app runs in two stages that map onto the two moments in podcast production w
 ## II. WaxOff — Broadcast Delivery
 *Use on finished mixes to ensure broadcast compliance.*
 
-* **EBU R128 Normalization:** Two-pass analysis + linear gain; no dynamic compression.
+* **EBU R128 Normalization:** Two passes: measure the whole file, then apply one constant gain. No compression; the limiter only acts on peaks above your ceiling.
 * **True Peak Management:** Configurable ceiling (−3.0 to −0.5 dBTP).
 * **Multi-Format Delivery:** 24-bit WAV, CBR MP3 (up to 192 kbps), or simultaneous output.
 * **Mono Delivery:** Optional true single-channel output for mono sources (defaults to dual-mono stereo); never downmixes a stereo source.
@@ -101,7 +101,7 @@ open WaxOnWaxOff.xcodeproj
 Xcode runs `scripts/fetch-ffmpeg.sh` automatically before each build, so the very first build will pull pinned `ffmpeg` and `ffprobe` (~45 MB combined) from a [GitHub release asset](https://github.com/sevmorris/WaxOnWaxOff/releases/tag/ffmpeg-deps-9.0.3-audio-arm64-r6) and verify SHA-256s. You can also run the script standalone for CI or to re-verify checksums. Those binaries are built by `scripts/build-ffmpeg.sh` in this repository — audio-only, LGPL, no GPL components. See `Vendor/README.md` for the manifest, licenses, and update instructions.
 
 ## Technical Origin
-I designed the signal chain and DSP parameters. The Swift implementation was built with AI assistance. The audio processing logic — WaxOff's two-pass loudnorm per the FFmpeg spec, WaxOn's single `ebur128` measurement and constant gain, and ITU-R BS.1770-compliant K-weighting — reflects deliberate choices, not defaults.
+I designed the signal chain and DSP parameters. The Swift implementation was built with AI assistance. The audio processing logic — one measurement and one constant gain in both modes, and ITU-R BS.1770-compliant K-weighting — reflects deliberate choices, not defaults.
 
 ---
 

@@ -24,8 +24,8 @@ final class DeliveryProcessorIntegrationTests: XCTestCase {
     }
 
     /// Rendered WAV should land within ±1 LU of the configured target. Catches
-    /// regressions in the two-pass loudnorm wiring (analyze → render with
-    /// measured values injected) and in the post-loudnorm limiter stage.
+    /// regressions in the two passes (measure → render with the gain that
+    /// follows) and in the limiter after the gain.
     func testWaxOffWAVHitsTargetLUFS() async throws {
         let tools = try XCTUnwrap(tools)
         let input = try IntegrationFFmpeg.makeSineWAV(
@@ -307,81 +307,13 @@ final class DeliveryProcessorIntegrationTests: XCTestCase {
                       "the processing log should record the MP3 encoding failure")
     }
 
-    /// Pass 2 reports which normalization loudnorm actually applied, and that
-    /// reaches the Console at Verbose. Guards the whole chain: the filter has
-    /// to carry `print_format=json` (loudnorm defaults it to NONE, emitting
-    /// nothing), the render has to capture stderr rather than discard it, and
-    /// the block has to parse.
-    ///
-    /// The assertion is only that a type was reported and that it is one of
-    /// loudnorm's two JSON spellings. It deliberately does NOT assert which
-    /// one, and does not check the value against `predictsLinearMode` —
-    /// prediction and actual are allowed to diverge, and pinning either would
-    /// make this test a statement about the source material rather than about
-    /// the plumbing.
-    ///
-    /// The fixture is 5 seconds, clear of the 3-second boundary at
-    /// af_loudnorm.c:446 below which loudnorm forces linear mode from its
-    /// short-first-frame path. The comparison there is strict (`<`), so 3.0
-    /// would technically pass — but a test sitting on that edge would be
-    /// pinning an implementation detail of FFmpeg's frame sizing.
-    func testDeliveryLogsLoudnormNormalizationTypeAtVerbose() async throws {
-        let tools = try XCTUnwrap(tools)
-        let input = try IntegrationFFmpeg.makeSineWAV(
-            ffmpeg: tools.ffmpeg,
-            directory: workDir,
-            name: "norm_type.wav",
-            durationSeconds: 5.0,
-            sampleRate: 44100
-        )
-
-        var settings = WaxOffSettings()
-        settings.targetLUFS = -18.0
-        settings.truePeak = -1.0
-        settings.outputMode = .wav
-        settings.outputDirectoryPath = workDir.path
-
-        let collector = LogCollector()
-        let result = try await DeliveryProcessor().run(
-            inputs: [DeliveryJobInput(id: UUID(), url: input)],
-            settings: settings,
-            onLog: { message, level in collector.append(message, level) }
-        )
-        XCTAssertTrue(result.failures.isEmpty, "delivery must not fail")
-
-        let verbose = collector.verboseMessages
-        let line = try XCTUnwrap(
-            verbose.first(where: { $0.contains("applied") && $0.contains("normalization") }),
-            "expected a Verbose line reporting the applied normalization type; got: \(verbose)")
-
-        XCTAssertTrue(line.contains("linear") || line.contains("dynamic"),
-                      "the reported type must be one of loudnorm's JSON spellings, got: \(line)")
-        // The capitalised forms belong to print_format=summary. Seeing one here
-        // would mean the wrong print format reached the filter.
-        XCTAssertFalse(line.contains("Linear") || line.contains("Dynamic"),
-                       "summary-format spelling in a JSON-format line: \(line)")
-
-        // Verbose-only: it must not reach the default Console view. Matched on
-        // the exact line rather than on the word "normalization", which also
-        // appears in #11's .info fallback warnings ("loudnorm will apply
-        // dynamic normalization…") — a sine source trips those via the
-        // measured-LRA sentinel.
-        XCTAssertFalse(collector.infoMessages.contains(line),
-                       "the normalization-type line must not appear at .info")
-    }
-
     // MARK: - Gain reporting
 
-    /// The Delta line and the large-gain guard must both key off the gain the
-    /// target implies (target - measured), not loudnorm's `target_offset`.
-    ///
-    /// Regression: WaxOff used `target_offset` for both. It is a residual
-    /// correction that stays near zero however far the source sits from the
-    /// target, so the Delta line reported "-0.0 dB applied" beside multi-dB
-    /// moves and the guard below could never fire at any source level. This
-    /// source measures about -35 LUFS against an -18 target -- a ~17 dB move,
-    /// while its `target_offset` is about -0.05 dB.
-    func testLargeGainChangeIsReportedFromTheGainNotTheLoudnormOffset() async throws {
+    /// The Delta line and the large-gain guard both report the gain that is
+    /// applied (target - measured). They once read loudnorm's `target_offset`,
+    /// a residual near zero, so the guard could never fire. This source
+    /// measures about -35 LUFS against an -18 target, a ~17 dB move.
+    func testLargeGainChangeIsReported() async throws {
         let tools = try XCTUnwrap(tools)
         let input = try IntegrationFFmpeg.makeSineWAV(
             ffmpeg: tools.ffmpeg,
@@ -402,14 +334,12 @@ final class DeliveryProcessorIntegrationTests: XCTestCase {
         let warning = try XCTUnwrap(info.first(where: { $0.contains("Large gain change") }),
                                     "a ~17 dB move must trip the large-gain guard; got: \(info)")
         XCTAssertTrue(warning.contains("+1"),
-                      "the guard must quote the gain, not the near-zero offset: \(warning)")
+                      "the guard must quote the gain: \(warning)")
 
         let delta = try XCTUnwrap(info.first(where: { $0.contains("dB applied") }),
                                   "expected a Delta line; got: \(info)")
         XCTAssertTrue(delta.contains("+1"),
-                      "Delta must report the gain the target implies, not target_offset: \(delta)")
-        XCTAssertFalse(delta.contains("-0.0 dB applied"),
-                       "Delta reported the loudnorm residual again: \(delta)")
+                      "Delta must report the gain the target implies: \(delta)")
     }
 
     // MARK: - Deferred verification (A1b, verification pool)
@@ -791,7 +721,7 @@ final class DeliveryProcessorIntegrationTests: XCTestCase {
         XCTAssertEqual(wavChannels, 2, "default (mono delivery off) must still upmix a mono source to dual-mono stereo")
         let measuredI = try await measureIntegratedLoudness(ffmpeg: tools.ffmpeg, of: wav)
         XCTAssertEqual(measuredI, settings.targetLUFS, accuracy: 1.0,
-                       "upmix-before-loudnorm keeps a mono source on target, not +3 LU over")
+                       "upmixing before the measurement keeps a mono source on target, not +3 LU over")
     }
 
     /// (c) Stereo source → the mono-delivery control is inert regardless of its state: the

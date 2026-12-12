@@ -11,6 +11,16 @@ final class FFmpegFiltersTests: XCTestCase {
         XCTAssertTrue(filter.contains("44100"))
     }
 
+    /// The second limiter costs time, and has nothing to do on most files.
+    func testTheSecondLimiterRunsOnlyWhenThereIsLimitingToDo() {
+        let usual = FFmpegFilters.truePeakLimiter(ceilingDB: -1, sampleRate: 48000, isLimiting: false)
+        let working = FFmpegFilters.truePeakLimiter(ceilingDB: -1, sampleRate: 48000, isLimiting: true)
+        XCTAssertEqual(usual.components(separatedBy: "alimiter=").count - 1, 1)
+        XCTAssertEqual(working.components(separatedBy: "alimiter=").count - 1, 2)
+        XCTAssertTrue(working.hasPrefix(usual))
+        XCTAssertTrue(working.contains("aresample=192000:filter_size=128"))
+    }
+
     // MARK: - metadataValue
 
     // These tests pin the sanitization contract for FFmpegFilters.metadataValue.
