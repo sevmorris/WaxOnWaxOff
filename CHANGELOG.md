@@ -4,6 +4,19 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+Loud mixes are no longer clipped on the way through, in either mode.
+
+**Fixed**
+- **The filters clipped loud mixes.** The high-pass filter and phase rotation can lift the peaks of a loud, limited mix past full scale, and in a 16-bit or 24-bit file those peaks were cut flat. Both modes now run the whole chain in floating point, where the peaks survive until the gain or the limiter brings them down. An ordinary voice track comes out the same as before. The mixes this changes are those around −10 LUFS or louder with peaks near full scale; with Loudness Norm off, WaxOn's output of such a mix can be a little quieter than before, because its true peaks now count toward the −1.0 dBTP ceiling.
+- **A surround file folded to mono could come out about 10 dB too loud.** WaxOn scaled the downmix of a 16-bit or 24-bit file but not of an AAC or float one. The two now come out at the same level.
+- **Help ▸ Send Feedback… opened a part of the website that no longer exists.** It is now one item with Report an Issue…, which opens a new issue on GitHub.
+
+**Documentation**
+- The theory page said the whole chain ran in floating point, which was not so for 16-bit and 24-bit files. It now explains how it does.
+
+**Developer**
+- `FFmpegFilters.floatInput` starts every chain that reads a source, and WaxOn's intermediates are `pcm_f32le`; `DiskSpaceChecker` allows for their size. `FFmpegFilters.downmix(to:)` sets `rematrix_maxval=1.0`, since FFmpeg scales its downmix matrix for integer audio only, and moving to float alone would have made every surround source louder. WaxOff's two passes share one definition of what comes before loudnorm. `FloatChainTests` compares integer sources with the same audio as float.
+
 ## [2.22.1] — 2026-12-11
 
 Four ways a batch could lose audio and still report success are fixed. If you have put raw `.aac` files or MP3s through Dynamic Leveling, check that the outputs are as long as the originals.

@@ -737,7 +737,7 @@
       <li>
         <div>
           <strong>Filter, Channel &amp; Resample</strong>
-          <span>One high-pass filter operates at <code>max(cutoff, 20 Hz)</code>. Thus a 20 Hz floor stays even when HPF is Off, and WaxOn always removes the DC offset. Channel selection is next if you select Mono output. An optional 200 Hz allpass filter for phase rotation follows. It reduces the peak asymmetry and gives the limiter more headroom. The default is on. WaxOn then resamples the audio to the target rate. The output of this stage is a 24-bit PCM WAV file at the target sample rate.</span>
+          <span>One high-pass filter operates at <code>max(cutoff, 20 Hz)</code>. Thus a 20 Hz floor stays even when HPF is Off, and WaxOn always removes the DC offset. Channel selection is next if you select Mono output. An optional 200 Hz allpass filter for phase rotation follows. It reduces the peak asymmetry and gives the limiter more headroom. The default is on. WaxOn then resamples the audio to the target rate. The output of this stage is a 32-bit float WAV file at the target sample rate. Thus a peak that the filters lift above full scale does not clip.</span>
         </div>
       </li>
       <li>

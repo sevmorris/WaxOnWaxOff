@@ -179,16 +179,15 @@ actor AudioProcessor {
         // leaves an orphaned subtree in /tmp until the OS reclaims it (~3 days).
         let tmpURL = work.appendingPathComponent(outName)
 
-        // All intermediate files use pcm_s24le throughout. At 24-bit, the quantization
-        // noise floor sits at ~−144 dBFS — inaudible in any real-world context. Adding
-        // TPDF dither between pipeline stages would add filter-graph complexity for zero
-        // perceptible benefit. Dither is also not applied at the final export stage; see
-        // FFmpegFilters.aresample and theory.html §Dithering for the full rationale.
+        // Intermediate files are 32-bit float, so a peak that the filters lift past
+        // full scale reaches the gain or the limiter whole instead of being cut off
+        // here (see FFmpegFilters.floatInput). Only the output is 24-bit. No dither
+        // is applied to it; see FFmpegFilters.aresample and theory.html §Dithering.
         let isStereo = !forceMono
         let channelSuffix = isStereo ? "stereo" : "mono"
-        let midURL = work.appendingPathComponent("\(stem)_\(rateTag)24_\(channelSuffix).wav")
+        let midURL = work.appendingPathComponent("\(stem)_\(rateTag)_\(channelSuffix).wav")
 
-        let phaseFilter = settings.phaseRotationEnabled ? "allpass=f=200:t=q:w=0.707," : ""
+        let phaseFilter = settings.phaseRotationEnabled ? "\(FFmpegFilters.phaseRotation)," : ""
         let outputChannelCount: String = isStereo ? "2" : "1"
 
         onLog?(variant.map { "▶ \(filename)  [\($0)]" } ?? "▶ \(filename)", .info)
@@ -197,16 +196,22 @@ actor AudioProcessor {
         let hpFreq = settings.highPassEnabled ? 80 : 20
         onLog?("  filter: highpass=\(hpFreq) Hz\(phaseDesc)  |  \(channelDesc)  |  \(rateTag) kHz", .verbose)
 
+        // The filters need 64-bit: a 20 Hz high-pass in 32-bit float leaves an
+        // error around −82 dB. The resampler does not, and takes more than twice
+        // as long in it, for a difference below anything 24 bits can hold.
+        let resample = "aformat=sample_fmts=fltp,\(FFmpegFilters.aresample(to: sr))"
+
         let step1Af: String
         if isStereo {
-            // `-ac 2` below folds a >2-channel source down via FFmpeg's default
-            // matrix. Warn for parity with the mono path, which already warns on
-            // the equivalent conversion — a channel-destructive change should not
+            // A >2-channel source is folded down via FFmpeg's default matrix.
+            // Warn for parity with the mono path, which already warns on the
+            // equivalent conversion — a channel-destructive change should not
             // be silent in one output mode and announced in the other.
             if inputChannelCount > 2 {
                 onLog?("⚠ \(inputChannelCount)-channel input — downmixing to stereo via FFmpeg's default matrix.", .info)
             }
-            step1Af = "highpass=f=\(hpFreq),\(phaseFilter)\(FFmpegFilters.aresample(to: sr))"
+            let fold = inputChannelCount > 2 ? "\(FFmpegFilters.downmix(to: "stereo"))," : ""
+            step1Af = "\(FFmpegFilters.floatInput),highpass=f=\(hpFreq),\(fold)\(phaseFilter)\(resample)"
         } else {
             // For >2 channel sources (5.1, 7.1, ambisonic), the user's Left/Right
             // selection picks input channel 0 or 1 — which on a 5.1 stem skips
@@ -221,19 +226,19 @@ actor AudioProcessor {
                 pan = "aformat=channel_layouts=mono"
                 onLog?("⚠ Input is mono; channel selection ignored.", .info)
             } else if inputChannelCount > 2 {
-                pan = "aformat=channel_layouts=mono"
+                pan = FFmpegFilters.downmix(to: "mono")
                 onLog?("⚠ \(inputChannelCount)-channel input — using mono downmix instead of \(channel.rawValue) channel pick.", .info)
             } else {
                 pan = channel == .left ? "pan=1c|c0=c0" : "pan=1c|c0=c1"
             }
-            step1Af = "highpass=f=\(hpFreq),\(pan),\(phaseFilter)\(FFmpegFilters.aresample(to: sr))"
+            step1Af = "\(FFmpegFilters.floatInput),highpass=f=\(hpFreq),\(pan),\(phaseFilter)\(resample)"
         }
         // The only run that reads the source, so the only one whose log can say
         // the source is damaged. Everything below reads what this one wrote.
         let readLog = try await FFmpegRunner.captureLog(exe: tools.ffmpeg, args:
             ["-nostdin", "-hide_banner"] + FFmpegRunner.readLogFlags + ["-y",
             "-i", input.path, "-map", "0:a:0", "-af", step1Af,
-            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount]
+            "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", outputChannelCount]
             + FFmpegFilters.wavMuxerOptions + [midURL.path],
             fileDuration: fileDuration)
 
@@ -284,14 +289,14 @@ actor AudioProcessor {
                     args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                             "-i", midURL.path,
                             "-filter_complex", filterComplex,
-                            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount]
+                            "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", outputChannelCount]
                             + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
                 } else {
                     onLog?("⚠ Could not determine file duration; dynaudnorm boundary fix skipped.", .info)
                     args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                             "-i", midURL.path,
                             "-af", dynFilter,
-                            "-c:a", "pcm_s24le", "-ar", "\(sr)", "-ac", outputChannelCount]
+                            "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", outputChannelCount]
                             + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
                 }
                 try await FFmpegRunner.run(exe: tools.ffmpeg, args: args, fileDuration: renderedDuration)

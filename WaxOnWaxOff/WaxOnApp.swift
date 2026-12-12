@@ -154,13 +154,7 @@ struct WaxOnWaxOffApp: App {
 
                 Divider()
 
-                Button("Send Feedback…") {
-                    if let url = URL(string: "https://sevmorris.github.io/WaxOnWaxOff/#feedback") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-
-                Button("Report an Issue…") {
+                Button("Send Feedback or Report an Issue…") {
                     if let url = URL(string: "https://github.com/sevmorris/WaxOnWaxOff/issues/new") {
                         NSWorkspace.shared.open(url)
                     }
