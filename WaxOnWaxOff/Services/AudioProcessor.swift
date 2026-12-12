@@ -246,7 +246,7 @@ actor AudioProcessor {
         // claims, which for raw AAC or an MP3 with no Xing header is a guess
         // from the bitrate: leveling trimmed to it once, and cut a 3-minute
         // recording to 94 seconds.
-        let renderedDuration = await FFmpegRunner.audioStreamDuration(ffprobe: tools.ffprobe, url: midURL)
+        let renderedDuration = try await FFmpegRunner.renderedDuration(ffprobe: tools.ffprobe, url: midURL)
         let sourceIssue = SourceIssue.assess(
             readLog: readLog, sourceDuration: streamDuration, outputDuration: renderedDuration,
             endsEarly: SourceEnd.isCutShort(input)
@@ -263,7 +263,6 @@ actor AudioProcessor {
         // on both sides of the boundary.
         let postDynLevelURL: URL
         if settings.dynamicLevelingEnabled {
-            let duration = renderedDuration
             let amount = settings.dynamicLevelingAmount
             // Half of the dynaudnorm Gaussian window (g hops × frame_ms). Mirror
             // padding only works if the clip is at least this long — otherwise
@@ -274,32 +273,22 @@ actor AudioProcessor {
             let gauss = gaussianWindowSize(amount: amount)
             let smoothingRadiusS = Double(gauss) * frameMs / 1000.0 / 2.0
 
-            if let d = duration, d < 2.0 {
+            if renderedDuration < 2.0 {
                 onLog?("⚠ Clip is shorter than 2 s — dynamic leveling skipped.", .info)
                 postDynLevelURL = midURL
             } else {
                 let dynLevelURL = work.appendingPathComponent("\(stem)_dynleveled.wav")
                 let dynFilter = dynamicLevelingFilter(amount: amount)
                 onLog?("  dynamic leveling: \(dynFilter)", .verbose)
-                if let d = duration, d < smoothingRadiusS {
-                    onLog?(String(format: "⚠ Clip (%.1fs) is shorter than dynaudnorm's smoothing radius (%.1fs); boundary smoothing will be approximate.", d, smoothingRadiusS), .info)
+                if renderedDuration < smoothingRadiusS {
+                    onLog?(String(format: "⚠ Clip (%.1fs) is shorter than dynaudnorm's smoothing radius (%.1fs); boundary smoothing will be approximate.", renderedDuration, smoothingRadiusS), .info)
                 }
-                let args: [String]
-                if let d = duration {
-                    let filterComplex = mirrorPaddedFilter(duration: d, leveler: dynFilter)
-                    args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                let filterComplex = mirrorPaddedFilter(duration: renderedDuration, leveler: dynFilter)
+                let args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                             "-i", midURL.path,
                             "-filter_complex", filterComplex,
                             "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", outputChannelCount]
                             + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
-                } else {
-                    onLog?("⚠ Could not determine file duration; dynaudnorm boundary fix skipped.", .info)
-                    args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                            "-i", midURL.path,
-                            "-af", dynFilter,
-                            "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", outputChannelCount]
-                            + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
-                }
                 try await FFmpegRunner.run(exe: tools.ffmpeg, args: args, fileDuration: renderedDuration)
                 postDynLevelURL = dynLevelURL
             }
