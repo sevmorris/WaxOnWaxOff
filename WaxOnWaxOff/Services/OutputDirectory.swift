@@ -17,6 +17,14 @@ enum OutputNaming {
         ) != nil
     }
 
+    /// A key that is equal for two paths a Mac volume may hold as one file.
+    /// APFS ignores case by default, so `Interview.wav` and `interview.wav` in
+    /// one folder are the same file. On a case-sensitive volume this only adds
+    /// a tag that was not needed.
+    nonisolated static func fileKey(_ url: URL) -> String {
+        url.standardizedFileURL.path.folding(options: .caseInsensitive, locale: nil)
+    }
+
     /// Short hash tag when multiple inputs would collide on the same output basename.
     nonisolated static func shortPathTag(for path: String) -> String {
         var hash: UInt64 = 5381

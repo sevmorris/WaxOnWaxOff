@@ -6,12 +6,16 @@ struct JobResult: Sendable {
     /// Every file this job wrote. One entry normally; two when Channels is set
     /// to Split L/R, in source-channel order (left first).
     let outputs: [URL]
+    /// Set when the source may be damaged. The outputs are written all the
+    /// same, and the original is never moved to the Trash.
+    let sourceIssue: SourceIssue?
 
-    nonisolated init(id: UUID? = nil, input: URL, outputs: [URL]) {
+    nonisolated init(id: UUID? = nil, input: URL, outputs: [URL], sourceIssue: SourceIssue? = nil) {
         precondition(!outputs.isEmpty, "a JobResult must carry at least one output")
         self.id = id
         self.input = input
         self.outputs = outputs
+        self.sourceIssue = sourceIssue
     }
 }
 

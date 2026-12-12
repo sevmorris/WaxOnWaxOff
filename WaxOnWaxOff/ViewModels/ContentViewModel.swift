@@ -305,6 +305,10 @@ final class ContentViewModel {
                     alertMessage = "\(batch.successes.count) file\(batch.successes.count == 1 ? "" : "s") processed, \(batch.failures.count) failed. See Console for details."
                     NotificationService.showCompletionNotification(mode: .waxOn, fileCount: batch.successes.count)
                 }
+                if let damaged = SourceIssue.alertMessage(batch.successes.map { ($0.input.lastPathComponent, $0.sourceIssue) }) {
+                    // Beside a failure notice, never in place of it.
+                    alertMessage = [alertMessage, damaged].compactMap { $0 }.joined(separator: "\n\n")
+                }
             } catch is CancellationError {
                 // User cancelled — cancelProcessing() already restored row state
             } catch {

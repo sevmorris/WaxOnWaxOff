@@ -16,6 +16,8 @@ import Foundation
 final class OutputAllocator: @unchecked Sendable {
     // nonisolated(unsafe): both fields are accessed exclusively from actor-isolated code;
     // the actor's serial executor provides serialization, making direct access safe.
+    /// `OutputNaming.fileKey` of each claimed path, not the path: names that
+    /// differ only in case would otherwise both be handed out for one file.
     private nonisolated(unsafe) var reserved: Set<String> = []
     private nonisolated(unsafe) let computeBaseName: (URL) -> String
 
@@ -47,8 +49,7 @@ final class OutputAllocator: @unchecked Sendable {
         }
         let baseURL = directory.appendingPathComponent(baseName)
 
-        if !reserved.contains(baseURL.path) {
-            reserved.insert(baseURL.path)
+        if reserved.insert(OutputNaming.fileKey(baseURL)).inserted {
             return baseURL
         }
 
@@ -67,12 +68,12 @@ final class OutputAllocator: @unchecked Sendable {
         let tag = OutputNaming.shortPathTag(for: input.path)
         var taggedName = "\(inputStem)-\(tag)-\(typeSuffix)\(extStr)"
         var taggedURL = directory.appendingPathComponent(taggedName)
-        if reserved.contains(taggedURL.path) {
+        if reserved.contains(OutputNaming.fileKey(taggedURL)) {
             let uuidPart = UUID().uuidString.prefix(4)
             taggedName = "\(inputStem)-\(tag)-\(uuidPart)-\(typeSuffix)\(extStr)"
             taggedURL = directory.appendingPathComponent(taggedName)
         }
-        reserved.insert(taggedURL.path)
+        reserved.insert(OutputNaming.fileKey(taggedURL))
         return taggedURL
     }
 

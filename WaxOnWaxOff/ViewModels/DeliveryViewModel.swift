@@ -475,6 +475,11 @@ final class DeliveryViewModel {
                 } else if !batch.failures.isEmpty {
                     alertMessage = "Processing failed. Select the console button at the top right of the waveform area to see the details."
                 }
+                let names = Dictionary(uniqueKeysWithValues: inputs.map { ($0.id, $0.url.lastPathComponent) })
+                if let damaged = SourceIssue.alertMessage(batch.successes.map { (names[$0.id] ?? "", $0.sourceIssue) }) {
+                    // Beside an MP3 failure notice, never in place of it.
+                    alertMessage = [alertMessage, damaged].compactMap { $0 }.joined(separator: "\n\n")
+                }
             } catch is CancellationError {
                 // User cancelled — cancelProcessing() already restored row state
             } catch {
