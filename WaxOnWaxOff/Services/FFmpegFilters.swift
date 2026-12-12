@@ -46,16 +46,17 @@ enum FFmpegFilters {
     /// (`isLimiting`), a second one at four times the rate takes those off. It
     /// is left out otherwise, since it has nothing to do and takes time. Its
     /// resamples use a smaller filter, which is four times as fast and differs
-    /// from the large one only above 20 kHz.
+    /// from the large one only above 20 kHz, and `latency=1` takes out the 5 ms
+    /// its attack would otherwise add to the first one's.
     nonisolated static func truePeakLimiter(ceilingDB: Double, sampleRate: Int, isLimiting: Bool) -> String {
         let limit = limiterCeilingAmplitude(dBFS: ceilingDB)
-        func stage(oversampling: Int, filterSize: Int) -> String {
+        func stage(oversampling: Int, filterSize: Int, options: String = "") -> String {
             "\(aresample(to: sampleRate * oversampling, filterSize: filterSize)),"
-                + "alimiter=limit=\(limit):attack=5:release=50:level=disabled,"
+                + "alimiter=limit=\(limit):attack=5:release=50:level=disabled\(options),"
                 + aresample(to: sampleRate, filterSize: filterSize)
         }
         let first = stage(oversampling: 2, filterSize: 512)
-        return isLimiting ? first + "," + stage(oversampling: 4, filterSize: 128) : first
+        return isLimiting ? first + "," + stage(oversampling: 4, filterSize: 128, options: ":latency=1") : first
     }
 
     /// Muxer options for every WAV the app writes. A plain WAV's sizes are

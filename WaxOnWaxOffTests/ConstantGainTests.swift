@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import WaxOnWaxOff
 
@@ -109,6 +110,29 @@ final class ConstantGainTests: XCTestCase {
             let peak = try await measure(output).inputTP
             XCTAssertLessThan(peak, -0.5, "at \(rate) Hz")
         }
+    }
+
+    /// A limiter delays the audio by its attack, 5 ms. The second one must not
+    /// add to that: a file with limiting lines up with one without.
+    func testTheSecondLimiterAddsNoDelay() async throws {
+        let mix = try source("clicks", "0.05*sin(2*PI*440*t)+if(between(t,2,2.002),0.5,0)", seconds: 4)
+        let before = try await measure(mix)
+        let ceilingTarget = -1 - before.inputTP + before.inputI
+        let quiet = try await deliver(mix, target: ceilingTarget - 3)
+        let limited = try await deliver(mix, target: ceilingTarget + 3)
+        let a = try await startOfTheClick(in: quiet), b = try await startOfTheClick(in: limited)
+        XCTAssertEqual(a, b, accuracy: 0.001)
+    }
+
+    /// When the level first passes half its peak, in seconds.
+    private func startOfTheClick(in url: URL) async throws -> Double {
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let samples = UnsafeBufferPointer(start: try XCTUnwrap(buffer.floatChannelData)[0], count: Int(buffer.frameLength))
+        let peak = samples.reduce(0) { max($0, abs($1)) }
+        let first = try XCTUnwrap(samples.firstIndex { abs($0) > peak / 2 })
+        return Double(first) / file.processingFormat.sampleRate
     }
 
     /// With every peak under the ceiling, the limiter changes nothing either.
