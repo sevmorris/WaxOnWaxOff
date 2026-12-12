@@ -4,11 +4,13 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
-Loud mixes are no longer clipped on the way through, in either mode.
+Loud mixes are no longer clipped on the way through, in either mode, and recordings that were cut off are caught in more formats.
 
 **Fixed**
 - **The filters clipped loud mixes.** The high-pass filter and phase rotation can lift the peaks of a loud, limited mix past full scale, and in a 16-bit or 24-bit file those peaks were cut flat. Both modes now run the whole chain in floating point, where the peaks survive until the gain or the limiter brings them down. An ordinary voice track comes out the same as before. The mixes this changes are those around −10 LUFS or louder with peaks near full scale; with Loudness Norm off, WaxOn's output of such a mix can be a little quieter than before, because its true peaks now count toward the −1.0 dBTP ceiling.
 - **A surround file folded to mono could come out about 10 dB too loud.** WaxOn scaled the downmix of a 16-bit or 24-bit file but not of an AAC or float one. The two now come out at the same level.
+- **Some recordings that were cut off still passed as whole.** 2.22.1 warns about a file that ends too early, but it missed most uncompressed `.caf` files, an occasional 16-bit or 24-bit WAV, depending on where the cut fell, and some fragmented MP4s. With **Move originals to Trash when done** on, the original could go to the Trash. Both modes now read the file's own header to see whether the audio it promises is there. A file that does not store its length still gives nothing to check against.
+- **A complete WAV from a streaming recorder was reported as cut short.** Tools such as SoX and `arecord` leave a placeholder where the size goes when they write to a pipe, and 2.22.1 took it for a real one.
 - **Help ▸ Send Feedback… opened a part of the website that no longer exists.** It is now one item with Report an Issue…, which opens a new issue on GitHub.
 
 **Documentation**
@@ -16,6 +18,7 @@ Loud mixes are no longer clipped on the way through, in either mode.
 
 **Developer**
 - `FFmpegFilters.floatInput` starts every chain that reads a source, and WaxOn's intermediates are `pcm_f32le`; `DiskSpaceChecker` allows for their size. `FFmpegFilters.downmix(to:)` sets `rematrix_maxval=1.0`, since FFmpeg scales its downmix matrix for integer audio only, and moving to float alone would have made every surround source louder. WaxOff's two passes share one definition of what comes before loudnorm. `FloatChainTests` compares integer sources with the same audio as float.
+- `SourceEnd` reads the chunk sizes of WAV, Wave64, CAF and fragmented MP4 files, and replaces the rule that looked for FFmpeg's "corrupt input packet" line.
 
 ## [2.22.1] — 2026-12-11
 

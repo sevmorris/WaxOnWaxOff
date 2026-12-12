@@ -132,8 +132,9 @@ final class AudioLossTests: XCTestCase {
 
     // MARK: Damaged sources
 
-    /// A 20 s recording with the second half of its bytes gone.
-    private func makeCutFile(_ ext: String, codec: [String]) throws -> URL {
+    /// A 20 s recording with the second half of its bytes gone, or cut where
+    /// `keeping` says.
+    private func makeCutFile(_ ext: String, codec: [String], keeping: (Data) -> Int = { $0.count / 2 }) throws -> URL {
         let whole = workDir.appendingPathComponent("whole.\(ext)")
         try IntegrationFFmpeg.run(ffmpeg: tools.ffmpeg, args: [
             "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=300:d=20:r=44100",
@@ -141,7 +142,7 @@ final class AudioLossTests: XCTestCase {
         ] + codec + [whole.path])
         let data = try Data(contentsOf: whole)
         let cut = workDir.appendingPathComponent("cut.\(ext)")
-        try data.prefix(data.count / 2).write(to: cut)
+        try data.prefix(keeping(data)).write(to: cut)
         try FileManager.default.removeItem(at: whole)
         return cut
     }
@@ -151,7 +152,47 @@ final class AudioLossTests: XCTestCase {
         ("aiff", ["-c:a", "pcm_s16be"]),
         ("flac", ["-c:a", "flac"]),
         ("mp3", ["-c:a", "libmp3lame", "-b:a", "128k"]),
+        ("caf", ["-c:a", "pcm_s16le"]),
+        ("m4a", ["-c:a", "aac", "-movflags", "frag_keyframe+empty_moov", "-frag_duration", "1000000"]),
     ]
+
+    /// A cut between two packets leaves FFmpeg nothing to remark on. 2.22.1
+    /// took such a file for a whole one, and its original could go to the Trash.
+    func testACutBetweenTwoPacketsIsReportedInEitherMode() async throws {
+        for (ext, sizeField) in [("wav", 4), ("caf", 8)] {
+            let input = try makeCutFile(ext, codec: ["-c:a", "pcm_s16le"], keeping: { data in
+                let audio = data.range(of: Data("data".utf8))!.upperBound + sizeField + (ext == "caf" ? 4 : 0)
+                return audio + 8 * 65_536
+            })
+            let log = try await FFmpegRunner.captureLog(exe: tools.ffmpeg, args:
+                ["-nostdin", "-hide_banner"] + FFmpegRunner.readLogFlags + ["-i", input.path, "-f", "null", "-"])
+            XCTAssertFalse(log.contains("[error]") || log.contains("corrupt"), "\(ext) must be cut where FFmpeg can't tell: \(log)")
+
+            let on = try await AudioProcessor(settings: WaxOnSettings()).run(inputs: [JobInput(id: UUID(), url: input)])
+            XCTAssertEqual(on.successes.first?.sourceIssue, .audioMissing(seconds: nil), "WaxOn \(ext)")
+            var settings = WaxOffSettings()
+            settings.outputMode = .wav
+            let off = try await DeliveryProcessor().run(
+                inputs: [DeliveryJobInput(id: UUID(), url: input, metadata: EpisodeMetadata())], settings: settings
+            )
+            XCTAssertEqual(off.successes.first?.sourceIssue, .audioMissing(seconds: nil), "WaxOff \(ext)")
+        }
+    }
+
+    /// SoX and arecord leave a placeholder for the size when they write to a
+    /// pipe. The audio is all there, and 2.22.1 warned about it.
+    func testACompleteWAVWithAPlaceholderSizeHasNoIssue() async throws {
+        let input = try IntegrationFFmpeg.makeSineWAV(
+            ffmpeg: tools.ffmpeg, directory: workDir, name: "piped.wav", durationSeconds: 3, sampleRate: 44100
+        )
+        var data = try Data(contentsOf: input)
+        let size = data.range(of: Data("data".utf8))!.upperBound
+        data.replaceSubrange(size..<(size + 4), with: [0x00, 0xF0, 0xFF, 0x7F])
+        try data.write(to: input)
+        let batch = try await AudioProcessor(settings: WaxOnSettings()).run(inputs: [JobInput(id: UUID(), url: input)])
+        XCTAssertEqual(batch.successes.count, 1)
+        XCTAssertNil(batch.successes.first?.sourceIssue)
+    }
 
     func testACutRecordingIsReportedAndItsOriginalKept() async throws {
         let trash = workDir.appendingPathComponent("Trash", isDirectory: true)

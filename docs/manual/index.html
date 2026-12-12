@@ -782,7 +782,7 @@
     <p>If you cancel a batch, WaxOn keeps all the originals, including those of the files that are complete. If the volume of a source file has no Trash, as on many network shares, WaxOn does not delete the file. It writes a warning to the Console, and the file stays in its folder. The Console shows each file that WaxOn moves to the Trash. To restore a file, open the Trash in the Finder.</p>
 
     <h3 id="waxon-damaged">Damaged Files</h3>
-    <p>A recording can be damaged or cut short, for example by an incomplete copy or a fault on a memory card. WaxOn processes the audio that it can read. It also compares the length of the output with the length of the source. If some of the audio is missing, an alert shows when the batch is complete, and the Console gives the name of the file. Compare the output with the original before you use it. In a multitrack session, the audio after a missing part plays too early.</p>
+    <p>A recording can be damaged or cut short, for example by an incomplete copy or a fault on a memory card. WaxOn processes the audio that it can read. It also compares the length of the output with the length of the source. For some formats, it also makes sure that the file contains all the audio that its header gives. If some of the audio is missing, an alert shows when the batch is complete, and the Console gives the name of the file. Compare the output with the original before you use it. In a multitrack session, the audio after a missing part plays too early.</p>
     <p>Some files do not contain their length, for example a raw <code>.aac</code> file. For these files WaxOn cannot always find a missing part. If FFmpeg reports errors when it reads a file, the Console shows a warning.</p>
   </section>
 
@@ -974,7 +974,7 @@
     <p>By default, WaxOff writes the output files to the folder of the source file. If you set a custom output directory, WaxOff writes all the files to that directory. If it cannot write to either location, WaxOff uses <code>~/Music/WaxOnWaxOff/</code> instead. If it cannot create or write to that folder, WaxOff uses the Desktop as the last choice. WaxOff asks you to confirm this if more than one file in the batch goes there. WaxOff overwrites an existing file with the same name.</p>
 
     <h3 id="waxoff-damaged">Damaged Files</h3>
-    <p>A recording can be damaged or cut short, for example by an incomplete copy or a fault on a memory card. WaxOff processes the audio that it can read. It also compares the length of the output with the length of the source. If some of the audio is missing, an alert shows when the batch is complete, and the Console gives the name of the file. Compare the output with the original before you use it. If you can, export the mix again.</p>
+    <p>A recording can be damaged or cut short, for example by an incomplete copy or a fault on a memory card. WaxOff processes the audio that it can read. It also compares the length of the output with the length of the source. For some formats, it also makes sure that the file contains all the audio that its header gives. If some of the audio is missing, an alert shows when the batch is complete, and the Console gives the name of the file. Compare the output with the original before you use it. If you can, export the mix again.</p>
     <p>Some files do not contain their length, for example a raw <code>.aac</code> file. For these files WaxOff cannot always find a missing part. If FFmpeg reports errors when it reads a file, the Console shows a warning.</p>
   </section>
 

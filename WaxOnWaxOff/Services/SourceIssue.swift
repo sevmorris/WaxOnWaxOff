@@ -20,10 +20,12 @@ nonisolated enum SourceIssue: Equatable, Sendable {
     ///     `FFmpegRunner.captureLog`, with its `[warning]` and `[error]` tags.
     ///   - sourceDuration: the length the source claims for its audio stream.
     ///   - outputDuration: the measured length of the WAV that run wrote.
+    ///   - endsEarly: what `SourceEnd.isCutShort` says of the source.
     static func assess(
         readLog: String,
         sourceDuration: TimeInterval?,
-        outputDuration: TimeInterval?
+        outputDuration: TimeInterval?,
+        endsEarly: Bool
     ) -> SourceIssue? {
         let lines = readLog.split(whereSeparator: \.isNewline)
 
@@ -49,16 +51,9 @@ nonisolated enum SourceIssue: Equatable, Sendable {
             }
         }
 
-        // A truncated WAV claims only what is left of it, so its length agrees
-        // with the output. The last packet gives it away. A recorder that was
-        // streaming, or that lost power, leaves the size blank instead; FFmpeg
-        // says it ignores that size, and the audio is all there.
-        let endsEarly = lines.contains {
-            $0.contains("corrupt input packet") && ($0.contains("/wav") || $0.contains("/w64"))
-        }
-        if endsEarly, !readLog.contains("Ignoring maximum wav data size") {
-            return .audioMissing(seconds: nil)
-        }
+        // A cut WAV, CAF or fragmented MP4 claims only what is left of it, so
+        // its length agrees with the output.
+        if endsEarly { return .audioMissing(seconds: nil) }
 
         return hasReadErrors ? .readErrors : nil
     }
