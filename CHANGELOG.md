@@ -4,12 +4,14 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
-Four ways a batch could lose audio and still report success are fixed.
+## [2.22.1] — 2026-12-11
+
+Four ways a batch could lose audio and still report success are fixed. If you have put raw `.aac` files or MP3s through Dynamic Leveling, check that the outputs are as long as the originals.
 
 **Fixed**
 - **Dynamic Leveling could cut a recording short.** A raw `.aac` file, or an MP3 that does not store its length, was trimmed to FFmpeg's estimate of its length, which can be wrong by half: a 3-minute recording came out at 94 seconds, and another with several seconds of reversed audio at the end. WaxOn now measures the audio itself. WaxOff had the same fault with chapters, and dropped marks near the end of such a file.
 - **Two files whose names differ only in capital letters overwrote each other.** With one output folder, `Interview.wav` and `interview.wav` both reported success and left one output, and with **Move originals to Trash when done** on, both originals went to the Trash. The second now gets a tag in its name, as two identical names already did. Both modes had it.
-- **A damaged recording was delivered short with no warning.** When a file was cut off, or had a part that could not be read, the output left that audio out and the file still showed as complete. An alert now names it, the Console says how much is missing when that can be measured, and WaxOn never moves such a file to the Trash.
+- **A damaged recording was delivered short with no warning.** When a file was cut off, or had a part that could not be read, the output left that audio out and the file still showed as complete. An alert now names it, the Console says how much is missing when that can be measured, and WaxOn never moves such a file to the Trash. A raw `.aac` file, or an MP3 that does not store its length, gives nothing to compare with, so a missing part there can still go unnoticed.
 - **A WAV over 4 GB had a broken header**, so Apple's audio tools read only the first part of it. That is about 4 hours of stereo at 48 kHz. Such a file is now written as RF64, the version of WAV for large files. Smaller files stay plain WAVs.
 
 **Documentation**
