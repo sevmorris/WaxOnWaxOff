@@ -4,6 +4,13 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.24.1] — 2026-12-18
+
+A wording change in WaxOn's control bar.
+
+**Changed**
+- **Dynamic Leveling's caption says what it does:** it lifts quiet voices and lowers loud ones, for panels and Q&As. The pumping warning moves to its tooltip, which now points a solo voice to Loud Spots.
+
 ## [2.24.0] — 2026-12-18
 
 WaxOn can now turn down only the loud spots of a recording: a laugh, a shout, a guest who leaned in. Nothing is turned up, so the pauses of a solo voice do not pump the way they can under Dynamic Leveling.

@@ -41,8 +41,8 @@ struct WaxOnControlBar: View {
                               caption: "Turns down only stretches well above typical",
                               help: "Turns down only the stretches well above the file's typical speech level, such as a laugh or a shout. Nothing is ever turned up, and everything below the line is left exactly as it was."),
                         .init(choice: .dynamic, title: "DYNAMIC",
-                              caption: "Panels & live Q&As — may pump on solo voice with pauses",
-                              help: "Lifts quiet voices, tames loud ones — panel shows, live Q&As. Can cause pumping on solo voice with natural pauses."),
+                              caption: "Lifts quiet voices, lowers loud ones — panels & Q&As",
+                              help: "Lifts quiet voices and lowers loud ones, for panel shows and live Q&As with uneven levels. On a solo voice with pauses it can pump: the room tone rises in each pause. Use Loud Spots instead."),
                     ],
                     selection: $viewModel.settings.leveling
                 )
