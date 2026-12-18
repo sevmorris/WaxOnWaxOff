@@ -442,6 +442,7 @@
   <a href="#waveform-zoom">The Waveform and Its Zoom</a>
   <a href="#spectrogram">The Spectrogram</a>
   <a href="#phase-rotation">Phase Rotation</a>
+  <a href="#loud-spots">Loud Spots</a>
   <a href="#dynamic-leveling">Dynamic Leveling</a>
   <a class="section-head" href="#">Design Decisions</a>
   <a href="#waxon-design">WaxOn Design</a>
@@ -484,14 +485,14 @@
         <div class="chain-arrow">→</div>
         <div class="chain-node">Resample<br><span style="font-size:0.75rem;font-weight:400;">to target rate</span></div>
         <div class="chain-arrow">→</div>
-        <div class="chain-node optional">Dynamic Leveling<br><span style="font-size:0.75rem;font-weight:400;">dynaudnorm</span></div>
+        <div class="chain-node optional">Leveling<br><span style="font-size:0.75rem;font-weight:400;">Loud Spots (down only) or Dynamic Leveling (dynaudnorm)</span></div>
         <div class="chain-arrow">→</div>
         <div class="chain-node optional">Loudness Norm<br><span style="font-size:0.75rem;font-weight:400;">EBU R128 + constant gain</span></div>
         <div class="chain-arrow">→</div>
         <div class="chain-node">Peak Control<br><span style="font-size:0.75rem;font-weight:400;">limiter or linear normalization</span></div>
       </div>
     </div>
-    <p style="font-size:0.85rem;color:var(--muted);">Solid border = always runs. Dashed border = optional stage (Phase Rotation and Dynamic Leveling default on/off respectively; Loudness Norm defaults off). The final stage always applies the fixed −1.0 ceiling — a brick-wall limiter holding samples at −1.0 dBFS when Loudness Norm is on, downward-only true-peak normalization to −1.0 dBTP when off. Output: 24-bit WAV.</p>
+    <p style="font-size:0.85rem;color:var(--muted);">Solid border = always runs. Dashed border = optional stage (Phase Rotation defaults on; Leveling and Loudness Norm default off). The final stage always applies the fixed −1.0 ceiling — a brick-wall limiter holding samples at −1.0 dBFS when Loudness Norm is on, downward-only true-peak normalization to −1.0 dBTP when off. Output: 24-bit WAV.</p>
 
     <h3>WaxOff</h3>
     <div class="chain">
@@ -574,7 +575,7 @@
     <p>EBU Tech 3341 defines <em>short-term loudness</em> as the loudness of a 3 s sliding window: the same K-weighting as integrated loudness, with no gating. The analyzer builds it from the 100 ms hops that make up its 400 ms gating blocks. It keeps the K-weighted energy of every hop, summed over channels, and a sliding sum of 30 hops gives one 3 s window every 100 ms. Each window reads −0.691 + 10·log₁₀ of its mean square, so a steady signal reads the same short-term and integrated loudness. A file shorter than 3 s has no full window, and so no short-term loudness.</p>
     <p>The waveform has about 500 buckets across the whole file, so one bucket spans a few milliseconds of a short clip or several seconds of an hour-long episode. Each bucket takes the loudest window whose centre falls inside it, which makes the hottest bucket exactly the stretch the LOUDEST stat names. A bucket that no window centre reaches (the first and last 1.5 s, or most buckets of a short file) takes the window centred nearest it. LOUDEST itself is the maximum of the series and the start of that window; the earliest wins a tie.</p>
     <p>The colour is a bucket's short-term loudness minus the file's integrated loudness, from −12 to +6 LU, clamped at both ends. It is relative rather than absolute so that a raw recording at −30 LUFS and a finished mix at −16 LUFS both use the whole scale: what it shows is where a file departs from its own average. Integrated loudness is gated and short-term loudness is not, so pauses fall far below −12 LU and sit at the cool end. The scale runs cool to hot, from blue through violet and magenta to red in light mode, or to orange and yellow in dark mode, and its lightness changes steadily with loudness, darkening toward loud on a light background and brightening on a dark one. The order therefore reads by lightness alone, in colour-blind vision or in greyscale, and the loudest stretches always carry the most contrast.</p>
-    <p>A constant gain moves short-term and integrated loudness together, so it leaves the colours as they were. That covers WaxOn's loudness normalization and WaxOff's. What changes them is processing that moves some parts of a file more than others: WaxOn's <a href="#dynamic-leveling">Dynamic Leveling</a> and the limiter where it engages.</p>
+    <p>A constant gain moves short-term and integrated loudness together, so it leaves the colours as they were. That covers WaxOn's loudness normalization and WaxOff's. What changes them is processing that moves some parts of a file more than others: WaxOn's <a href="#loud-spots">Loud Spots</a> and <a href="#dynamic-leveling">Dynamic Leveling</a> and the limiter where it engages.</p>
 
     <h3 id="matched-playback">Level-Matched Playback</h3>
     <p>Listeners hear a louder version of the same audio as better, so a comparison of a source with its output that changes the level too mostly measures the level. Playback therefore runs both files at once, started at the same instant, and switching sides only ramps the two volumes over 30 ms: the position never moves, and neither file is reopened. Match Loudness then turns the louder side down by the difference between the two files' integrated loudness, the gated BS.1770 figure the stats strip already shows. It never turns a side up, so matching cannot push a file into clipping.</p>
@@ -839,6 +840,32 @@
   </section>
 
   <!-- Level Riding -->
+  <!-- Loud Spots -->
+  <section id="loud-spots">
+    <h2>Loud Spots</h2>
+    <p>Loud Spots is an optional WaxOn processing stage that only turns down. It finds the stretches of a recording whose short-term loudness is well above the file's typical speech level, such as a laugh, a shout or a guest who leaned into the microphone, and lowers each one to a line a set distance above that level. It never raises anything, and the audio below the line leaves the stage sample for sample as it came in. It runs after filtering and before loudness normalization. In the control bar it is one of the Leveling stage's three choices; Loud Spots and Dynamic Leveling are alternatives.</p>
+
+    <h3>The Problem It Solves</h3>
+    <p>A solo voice or a two-person interview is usually even, with a few moments that are not. Those moments are what a listener reaches for the volume over, and they decide where loudness normalization and the limiter land. Dynamic Leveling would bring them down, but it also lifts everything quiet, including the room tone in every pause: on speech with pauses longer than its window the noise floor swells and falls back, which is the pumping its caption warns about. Loud Spots does the one thing such a recording needs, with nothing in the quiet parts to pump.</p>
+
+    <h3>How It Works</h3>
+    <ol>
+      <li><strong>Measure.</strong> One pass of FFmpeg's <code>ebur128</code> filter reports short-term loudness (EBU Tech 3341: K-weighted, 3 s window, no gating) every 100 ms, with momentary loudness and the file's integrated loudness. Each short-term value describes the 3 s ending at its hop; WaxOn re-centres it on the middle of that window.</li>
+      <li><strong>Find typical.</strong> A hop counts as speech when its short-term loudness is within 20 LU of the integrated loudness (the BS.1770 relative gate) and its momentary loudness is above −70 LUFS. Typical is the <em>median</em> of the speech hops, not the integrated loudness: integrated loudness is an energy average, which a single loud stretch pulls up, while the median moves only when most of the file does. Silence, however much of the file it is, takes no part.</li>
+      <li><strong>Draw the line.</strong> The line is typical plus <strong>Above Typical</strong> (+2 to +8 LU, default +4). Each speech hop above the line is given a cut equal to how far above it is; every other speech hop gets 0 dB.</li>
+      <li><strong>Hold through silence.</strong> A hop gated out as silence has no cut of its own. It takes the cut of the speech on either side, interpolated across the gap. This is what keeps pauses from pumping: a pause inside a loud stretch stays down with it, and a pause in ordinary speech stays at 0 dB.</li>
+      <li><strong>Shape the curve.</strong> A minimum filter over ±1 s starts each cut a second before its stretch and holds it a second after, since the whole file is available in advance. A Gaussian (σ = 0.5 s) then smooths the steps away. The curve is clamped at 0 dB, so it can only cut. The result works like a slow hand on a fader rather than a compressor: it follows 3 s loudness, not syllables.</li>
+      <li><strong>Apply it.</strong> WaxOn writes the curve as a 1 kHz control signal and FFmpeg multiplies the audio by it with <code>amultiply</code>, after resampling it to the audio's rate. The resampler leaves a ripple of about 10<sup>−5</sup> on a gain of exactly 1, so every value within 10<sup>−4</sup> of unity (under 0.001 dB) is put back to exactly 1 with <code>aeval</code>. Without that, the parts the stage does not touch would differ from the input in their last bits. Both channels of a stereo file take the same gain, so the image does not move. The control signal is written a second longer than the audio and the output's length is checked against the input's, since <code>amultiply</code> stops at the shorter of its inputs.</li>
+    </ol>
+    <p>A file shorter than one 3 s window, or with no speech above the gates, is passed through with a note in the Console. A file with nothing above the line is passed through unchanged. Otherwise the Console reports typical, the line, how many seconds were turned down by more than 0.5 dB, and the deepest cut with its time.</p>
+
+    <h3>An Example</h3>
+    <p>On a 67-minute interview track at −30.0 LUFS integrated, typical speech measured −32.8 LUFS and one 20-second stretch peaked at −21 LUFS short-term, 12 LU over it. At the default +4 LU, Loud Spots turned that stretch down by up to 7.8 dB, to −28.3 LUFS. It moved 5.7 minutes of the file by more than 0.5 dB and about a minute by more than 3 dB. The loudness range fell from 13.6 to 11.5 LU, integrated loudness from −30.1 to −31.4 LUFS, and the sample peak from −1.0 to −4.9 dBFS. The stage added about 7 seconds to the run.</p>
+
+    <h3>Why Not dynaudnorm Without Boost</h3>
+    <p>Capping <code>dynaudnorm</code>'s maximum gain at 1 (<code>m=1</code>) with an RMS target makes it downward-only too. On the file above it lowered the whole recording by about 6 dB, to −36.0 LUFS integrated. It sets each frame's gain from the loudest frame within its window, so ordinary speech is cut along with the outliers. Loud Spots measures in loudness rather than frame peaks or RMS, and compares against the file's own typical level, so speech below the line is never touched.</p>
+  </section>
+
   <!-- Dynamic Leveling -->
   <section id="dynamic-leveling">
     <h2>Dynamic Leveling</h2>
@@ -846,7 +873,7 @@
 
     <h3>The Problem It Solves</h3>
     <p>Dynamic Leveling handles recordings where level variation is structural — a panel discussion where audience questions are half the volume of the speakers, a live Q&amp;A where the presenter is near the mic and questioners are across the room, or a multi-person recording where mic placement was inconsistent. You need to lift the quiet material and tame the loud material simultaneously.</p>
-    <p><code>dynaudnorm</code> is inherently a two-pass, lookahead-style leveler — it lifts quiet sections toward the target peak and attenuates loud ones. This is the right behavior for uneven source material, but it produces audible pumping on solo voice recordings with natural pauses: as the filter adjusts gain across the silence between sentences, the noise floor breathes in and out. WaxOn does not gate near-silent frames via <code>dynaudnorm</code>'s silence threshold (<code>t</code>) parameter, because an active threshold causes severe attenuation at speech-to-silence transitions: the Gaussian smoothing window interpolates between gated (unity-gain) and ungated frames, producing audible fade-outs on the trailing edge of every utterance. The trade-off is that the noise floor between words is boosted by up to the maximum gain factor — acceptable on the clean source material Dynamic Leveling targets. Dynamic Leveling is a specialty tool for multi-voice sources, not a general-purpose enhancement for solo recordings.</p>
+    <p><code>dynaudnorm</code> is inherently a two-pass, lookahead-style leveler — it lifts quiet sections toward the target peak and attenuates loud ones. This is the right behavior for uneven source material, but it produces audible pumping on solo voice recordings with natural pauses: as the filter adjusts gain across the silence between sentences, the noise floor breathes in and out. WaxOn does not gate near-silent frames via <code>dynaudnorm</code>'s silence threshold (<code>t</code>) parameter, because an active threshold causes severe attenuation at speech-to-silence transitions: the Gaussian smoothing window interpolates between gated (unity-gain) and ungated frames, producing audible fade-outs on the trailing edge of every utterance. The trade-off is that the noise floor between words is boosted by up to the maximum gain factor — acceptable on the clean source material Dynamic Leveling targets. Dynamic Leveling is a specialty tool for multi-voice sources, not a general-purpose enhancement for solo recordings. For a solo voice whose problem is a few loud moments, use <a href="#loud-spots">Loud Spots</a>, which only turns down and holds its gain through pauses.</p>
 
     <h3>The Strength Knob</h3>
     <p>The Strength knob is a 0–1 control that maps to three <code>dynaudnorm</code> parameters simultaneously:</p>
@@ -880,12 +907,12 @@
       <li><strong>High-pass filter first</strong>: A high-pass at 80 Hz (when enabled) or 20 Hz (DC floor when off) runs before any gain stage. Low-frequency energy is disproportionately loud and would cause the loudness measurement to underestimate the actual loudness of content you care about, and cause the limiter to work harder than necessary on energy that isn't perceptually meaningful.</li>
       <li><strong>Channel selection before phase rotation</strong>: If extracting mono from a stereo source, do it first so the allpass filter operates on the actual mono signal, not a wider stereo version of it. Multichannel sources (&gt;2 ch) downmix to mono with a warning. Stereo output passes a stereo source's two channels through unchanged. Split L/R runs the whole chain once for each channel, each as a mono signal. The loudness measurement then also measures the real output signal.</li>
       <li><strong>Phase rotation before normalization</strong>: Reduces crest factor so that the loudness measurement sees a waveform that more accurately represents what the limiter will see after normalization.</li>
-      <li><strong>Dynamic leveling before normalization</strong>: Dynamic leveling runs after filtering. Bringing the overall level balance closer to even before the loudness measurement means the integrated loudness measurement reflects the typical level of the material rather than being skewed by large quiet sections or loud outliers.</li>
+      <li><strong>Leveling before normalization</strong>: Loud Spots or Dynamic Leveling runs after filtering. Bringing the overall level balance closer to even before the loudness measurement means the integrated loudness measurement reflects the typical level of the material rather than being skewed by large quiet sections or loud outliers.</li>
       <li><strong>Peak control last (always on)</strong>: After any optional loudness normalization. When Loudness Norm is on, a brick-wall limiter holds sample peaks at −1.0 dBFS; when off, a downward-only gain brings the measured true peak to −1.0 dBTP. Either way the value is fixed, not user-configurable in WaxOn (unlike WaxOff's true-peak knob). Note the ceilings differ in kind: only the Norm-off route is true-peak accurate, so an ingest file with strong inter-sample peaks can sit a few tenths above −1.0 dBTP with Norm on. That is deliberate — WaxOff enforces the strict true-peak ceiling at delivery.</li>
     </ol>
 
     <h3>Factory Defaults</h3>
-    <p>WaxOn's factory defaults bias toward a safe ingest path: High Pass and Phase Rotation on, Dynamic Leveling and Loudness Norm off. The built-in <strong>Edit Prep</strong> preset enables Loudness Norm at −30 LUFS for batch ingest. See <a href="#defaults">Defaults &amp; Parameters</a> for the full list of UI-exposed settings.</p>
+    <p>WaxOn's factory defaults bias toward a safe ingest path: High Pass and Phase Rotation on, Leveling and Loudness Norm off. The built-in <strong>Edit Prep</strong> preset enables Loudness Norm at −30 LUFS for batch ingest. See <a href="#defaults">Defaults &amp; Parameters</a> for the full list of UI-exposed settings.</p>
 
     <h3>Split L/R for Two-Microphone Recordings</h3>
     <p>Field recorders and two-input interfaces routinely write one speaker to the left channel and another to the right. That file is not a stereo image; it is two mono takes sharing a container. Split L/R treats it as such: WaxOn runs the whole pipeline once per channel and writes two mono files, tagged <code>-L-</code> and <code>-R-</code>.</p>
@@ -1099,9 +1126,14 @@
           <td>On</td>
         </tr>
         <tr>
-          <td>Dynamic Leveling</td>
-          <td>On · Off</td>
+          <td>Leveling</td>
+          <td>Off · Loud Spots · Dynamic</td>
           <td>Off</td>
+        </tr>
+        <tr>
+          <td>Above Typical (Loud Spots)</td>
+          <td>+2 → +8 LU (1 LU steps)</td>
+          <td>+4 LU</td>
         </tr>
         <tr>
           <td>Strength</td>

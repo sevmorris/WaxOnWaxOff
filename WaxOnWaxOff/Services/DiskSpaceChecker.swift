@@ -7,13 +7,14 @@ enum DiskSpaceChecker {
     /// Per-output-directory headroom when writing finished files.
     private static let outputHeadroomBytes: Int64 = 100 * 1024 * 1024
 
-    /// WaxOn keeps up to three full-size intermediate files per concurrent job in app temp:
-    /// (1) midURL — HPF/channel output, (2) dynLevelURL — optional dynamic leveling output,
-    /// (3) tmpURL — final limiter output awaiting move.
-    /// The first two are 32-bit float, 4/3 the size of the 24-bit estimate this
-    /// multiplies, so the three come to 3 2/3 of it, rounded up.
+    /// WaxOn keeps up to four full-size intermediate files per concurrent job in app temp:
+    /// (1) midURL — HPF/channel output, (2) leveledURL — optional Loud Spots output,
+    /// (3) dynLevelURL — optional dynamic leveling output, (4) tmpURL — final limiter
+    /// output awaiting move. Loud Spots' 1 kHz gain signal is small enough to ignore.
+    /// The first three are 32-bit float, 4/3 the size of the 24-bit estimate this
+    /// multiplies, so the four come to 5 of it.
     /// If stages are added to AudioProcessor, update this multiplier to match.
-    private static let waxOnTempMultiplier: Int64 = 4
+    private static let waxOnTempMultiplier: Int64 = 5
 
     /// WaxOff holds at most two temp files per concurrent job: (1) wavTempURL — the
     /// normalized WAV before it is moved to the final location, and (2) mp3TempURL — the

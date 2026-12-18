@@ -205,6 +205,7 @@ final class AudioLossTests: XCTestCase {
         let cases: [(String, (inout WaxOnSettings) -> Void)] = [
             ("plain", { _ in }),
             ("leveling and norm", { $0.dynamicLevelingEnabled = true; $0.loudnormEnabled = true }),
+            ("loud spots", { $0.loudSpotsEnabled = true }),
             ("split", { $0.outputChannels = .splitLR }),
         ]
         for (name, change) in cases {

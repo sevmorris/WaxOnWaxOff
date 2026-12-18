@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// WaxOn's processing stages, left to right in the order `AudioProcessor` runs
-/// them: high-pass, phase rotation, dynamic leveling, loudness normalization.
+/// them: high-pass, phase rotation, leveling (Loud Spots or Dynamic Leveling),
+/// loudness normalization.
 struct WaxOnControlBar: View {
     @Bindable var viewModel: ContentViewModel
 
@@ -29,21 +30,44 @@ struct WaxOnControlBar: View {
 
             SignalFlowArrow()
 
-            SignalChainStage(isActive: viewModel.settings.dynamicLevelingEnabled) {
-                SignalChainSwitchCell(
-                    label: "DYNAMIC\nLEVELING",
-                    caption: "Panels & live Q&As — may pump on solo voice with pauses",
-                    help: "Lifts quiet voices, tames loud ones — panel shows, live Q&As. Can cause pumping on solo voice with natural pauses.",
-                    isOn: $viewModel.settings.dynamicLevelingEnabled
+            SignalChainStage(isActive: viewModel.settings.leveling != .off) {
+                SignalChainChoiceCell(
+                    label: "LEVELING",
+                    options: [
+                        .init(choice: .off, title: "OFF",
+                              caption: "Levels left as recorded",
+                              help: "No leveling: the recording's level changes pass through."),
+                        .init(choice: .loudSpots, title: "LOUD SPOTS",
+                              caption: "Turns down only stretches well above typical",
+                              help: "Turns down only the stretches well above the file's typical speech level, such as a laugh or a shout. Nothing is ever turned up, and everything below the line is left exactly as it was."),
+                        .init(choice: .dynamic, title: "DYNAMIC",
+                              caption: "Panels & live Q&As — may pump on solo voice with pauses",
+                              help: "Lifts quiet voices, tames loud ones — panel shows, live Q&As. Can cause pumping on solo voice with natural pauses."),
+                    ],
+                    selection: $viewModel.settings.leveling
                 )
-                SignalChainKnobCell(
-                    label: "STRENGTH",
-                    valueLabel: strengthLabel(viewModel.settings.dynamicLevelingAmount),
-                    value: $viewModel.settings.dynamicLevelingAmount,
-                    step: 0.125,
-                    enabled: viewModel.settings.dynamicLevelingEnabled,
-                    help: "Max gain: Gentle +6 dB · Aggressive +15.6 dB. Audition output before editing."
-                )
+                if viewModel.settings.leveling == .dynamic {
+                    SignalChainKnobCell(
+                        label: "STRENGTH",
+                        valueLabel: strengthLabel(viewModel.settings.dynamicLevelingAmount),
+                        value: $viewModel.settings.dynamicLevelingAmount,
+                        step: 0.125,
+                        help: "Max gain: Gentle +6 dB · Aggressive +15.6 dB. Audition output before editing."
+                    )
+                } else {
+                    SignalChainKnobCell(
+                        label: "ABOVE TYPICAL",
+                        valueLabel: String(format: "+%.0f LU", viewModel.settings.loudSpotsThreshold),
+                        caption: "Lower catches more",
+                        value: Binding(
+                            get: { Self.knobPosition(threshold: viewModel.settings.loudSpotsThreshold) },
+                            set: { viewModel.settings.loudSpotsThreshold = Self.threshold(knobPosition: $0) }
+                        ),
+                        step: 1.0 / Self.thresholdSteps,
+                        enabled: viewModel.settings.leveling == .loudSpots,
+                        help: "How far above the file's typical speech level a stretch may get before Loud Spots turns it down to that line."
+                    )
+                }
             }
 
             SignalFlowArrow()
@@ -69,6 +93,17 @@ struct WaxOnControlBar: View {
                 )
             }
         }
+    }
+
+    private static let thresholdSteps = LoudSpotLeveler.thresholdRange.upperBound - LoudSpotLeveler.thresholdRange.lowerBound
+
+    static func knobPosition(threshold: Double) -> Double {
+        let range = LoudSpotLeveler.thresholdRange
+        return (min(max(threshold, range.lowerBound), range.upperBound) - range.lowerBound) / thresholdSteps
+    }
+
+    static func threshold(knobPosition: Double) -> Double {
+        (LoudSpotLeveler.thresholdRange.lowerBound + knobPosition * thresholdSteps).rounded()
     }
 
     private func strengthLabel(_ amount: Double) -> String {

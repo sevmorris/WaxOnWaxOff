@@ -291,24 +291,26 @@ struct StatsFlow: Layout {
 /// unit, so the line needs none of the FORMAT / SR / CH labels the boxes had.
 ///
 /// After processing it describes the output, as the stats below do, and an
-/// OUTPUT badge leads the line.
+/// OUTPUT badge leads the line; switched to the source, a SOURCE badge does.
+/// Either badge is as wide as the wider word, and its padding is drawn rather
+/// than laid out, so switching sides moves neither this line nor
+/// the waveform under it. The badge's padded box used to make the line taller
+/// only while it showed, and the whole pane jumped by that much at each switch.
 struct FileFormatLine: View {
     let file: FileItem
 
     private var output: OutputFile? { file.selectedOutput }
     private var showingOutput: Bool { output?.stats != nil || output?.fileInfo != nil }
+    /// A processed file shown as its source: what the S key switches to.
+    private var showingSource: Bool { file.showingSource && file.comparisonOutput != nil }
 
     var body: some View {
         if let info = output?.fileInfo ?? file.fileInfo {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if showingOutput {
-                    Text("OUTPUT")
-                        .font(AppFont.sectionLabel)
-                        .foregroundStyle(Color.brandAccent)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Color.brandAccent.opacity(0.15))
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                    badge("OUTPUT")
+                } else if showingSource {
+                    badge("SOURCE")
                 }
                 Text(FileInfoText.parts(info).joined(separator: " · "))
                     .font(AppFont.value)
@@ -321,6 +323,26 @@ struct FileFormatLine: View {
                     .accessibilityLabel(FileInfoText.spokenParts(info).joined(separator: ", "))
             }
         }
+    }
+
+    private func badge(_ title: String) -> some View {
+        ZStack {
+            Text("SOURCE").hidden()
+            Text("OUTPUT").hidden()
+            Text(title)
+        }
+            .font(AppFont.sectionLabel)
+            .foregroundStyle(Color.brandAccent)
+            .padding(.horizontal, 5)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title.capitalized)
+            // Drawn 2 pt above and below the label, but laid out at the
+            // label's own height, which is less than the line's.
+            .background(
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color.brandAccent.opacity(0.15))
+                    .padding(.vertical, -2)
+            )
     }
 }
 

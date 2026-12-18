@@ -30,6 +30,12 @@ struct WaxOnSettings: Codable, Equatable, Sendable {
     var phaseRotationEnabled: Bool = true
     var dynamicLevelingEnabled: Bool = false
     var dynamicLevelingAmount: Double = 0.5
+    /// Loud Spots: turns down stretches well above the file's typical speech
+    /// level, and nothing else. See `LoudSpotLeveler`.
+    var loudSpotsEnabled: Bool = false
+    /// How far above typical, in LU, a stretch may be before Loud Spots turns
+    /// it down. Kept within `LoudSpotLeveler.thresholdRange`.
+    var loudSpotsThreshold: Double = LoudSpotLeveler.defaultThreshold
     var outputDirectoryPath: String? = nil
 
     private static let storageKey = "WaxOnSettings"
@@ -46,6 +52,31 @@ struct WaxOnSettings: Codable, Equatable, Sendable {
     func save(to defaults: UserDefaults = .app) {
         guard let data = try? JSONEncoder().encode(self) else { return }
         defaults.set(data, forKey: Self.storageKey)
+    }
+}
+
+extension WaxOnSettings {
+    /// The leveling stage's three choices. The two levelers are stored as
+    /// separate settings, so presets saved before Loud Spots keep their
+    /// Dynamic Leveling, but the control bar offers one or the other: Dynamic
+    /// Leveling already turns loud stretches down, and running both is never
+    /// what a recording needs. `AudioProcessor` would run both, Loud Spots first.
+    enum Leveling: String, CaseIterable, Sendable {
+        case off
+        case loudSpots
+        case dynamic
+    }
+
+    var leveling: Leveling {
+        get {
+            if dynamicLevelingEnabled { return .dynamic }
+            if loudSpotsEnabled { return .loudSpots }
+            return .off
+        }
+        set {
+            dynamicLevelingEnabled = newValue == .dynamic
+            loudSpotsEnabled = newValue == .loudSpots
+        }
     }
 }
 
@@ -77,6 +108,8 @@ extension WaxOnSettings {
             phaseRotationEnabled:   try c.decodeIfPresent(Bool.self,           forKey: .phaseRotationEnabled)  ?? d.phaseRotationEnabled,
             dynamicLevelingEnabled: try c.decodeIfPresent(Bool.self,           forKey: .dynamicLevelingEnabled) ?? d.dynamicLevelingEnabled,
             dynamicLevelingAmount:  try c.decodeIfPresent(Double.self,         forKey: .dynamicLevelingAmount) ?? d.dynamicLevelingAmount,
+            loudSpotsEnabled:       try c.decodeIfPresent(Bool.self,           forKey: .loudSpotsEnabled)      ?? d.loudSpotsEnabled,
+            loudSpotsThreshold:     try c.decodeIfPresent(Double.self,         forKey: .loudSpotsThreshold)    ?? d.loudSpotsThreshold,
             outputDirectoryPath:    try c.decodeIfPresent(String.self,         forKey: .outputDirectoryPath)   ?? d.outputDirectoryPath
         )
     }

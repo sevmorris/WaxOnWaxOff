@@ -254,6 +254,19 @@ actor AudioProcessor {
 
         try Task.checkCancellation()
 
+        // Loud Spots (optional): downward-only leveling toward the file's
+        // typical speech level. See LoudSpotLeveler.
+        let postLoudSpotsURL: URL
+        if settings.loudSpotsEnabled {
+            postLoudSpotsURL = try await levelLoudSpots(
+                midURL, work: work, stem: stem, tools: tools,
+                duration: renderedDuration, sampleRate: sr, isStereo: isStereo
+            )
+            try Task.checkCancellation()
+        } else {
+            postLoudSpotsURL = midURL
+        }
+
         // Dynamic leveling (optional, dynaudnorm bidirectional)
         // Mirror padding: dynaudnorm's Gaussian smoothing window extends into nonexistent
         // frames at the file boundaries. Padding with silence doesn't help — silent frames
@@ -275,7 +288,7 @@ actor AudioProcessor {
 
             if renderedDuration < 2.0 {
                 onLog?("⚠ Clip is shorter than 2 s — dynamic leveling skipped.", .info)
-                postDynLevelURL = midURL
+                postDynLevelURL = postLoudSpotsURL
             } else {
                 let dynLevelURL = work.appendingPathComponent("\(stem)_dynleveled.wav")
                 let dynFilter = dynamicLevelingFilter(amount: amount)
@@ -285,7 +298,7 @@ actor AudioProcessor {
                 }
                 let filterComplex = mirrorPaddedFilter(duration: renderedDuration, leveler: dynFilter)
                 let args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                            "-i", midURL.path,
+                            "-i", postLoudSpotsURL.path,
                             "-filter_complex", filterComplex,
                             "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", outputChannelCount]
                             + FFmpegFilters.wavMuxerOptions + [dynLevelURL.path]
@@ -294,7 +307,7 @@ actor AudioProcessor {
             }
             try Task.checkCancellation()
         } else {
-            postDynLevelURL = midURL
+            postDynLevelURL = postLoudSpotsURL
         }
 
         // One EBU R128 pass over the post-filter / post-leveling intermediate serves
@@ -444,6 +457,68 @@ actor AudioProcessor {
             onLog?(issue.logMessage(filename: input.lastPathComponent), .info)
         }
         return JobResult(id: id, input: input, outputs: rendered.map(\.url), sourceIssue: issue)
+    }
+
+    /// Runs Loud Spots over `input` and returns the leveled intermediate, or
+    /// `input` itself when there is nothing to turn down or nothing to measure.
+    /// One `ebur128` pass measures the file; `amultiply` applies the curve from
+    /// a 1 kHz control signal that FFmpeg resamples to the audio's rate. Both
+    /// channels of a stereo file take the same gain, so the image holds.
+    private func levelLoudSpots(
+        _ input: URL, work: URL, stem: String, tools: FFmpegManager.Paths,
+        duration: TimeInterval, sampleRate sr: Int, isStereo: Bool
+    ) async throws -> URL {
+        let threshold = min(max(settings.loudSpotsThreshold, LoudSpotLeveler.thresholdRange.lowerBound),
+                            LoudSpotLeveler.thresholdRange.upperBound)
+        onLog?(String(format: "  loud spots: measuring (turn down above typical %+.0f LU)…", threshold), .verbose)
+        let output = try await FFmpegRunner.captureStdout(exe: tools.ffmpeg, args: [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", input.path, "-af", LoudSpotLeveler.measureFilter,
+            "-f", "null", "/dev/null"
+        ], fileDuration: duration)
+        try Task.checkCancellation()
+
+        guard let measurement = LoudSpotLeveler.parse(output),
+              let curve = LoudSpotLeveler.curve(for: measurement, threshold: threshold) else {
+            onLog?("⚠ Loud Spots skipped — the file is shorter than 3 s or holds no speech to measure.", .info)
+            return input
+        }
+        guard !curve.isUnity else {
+            onLog?(String(format: "  loud spots: typical %.1f LUFS — nothing above %.1f, left as it is",
+                          curve.typical, curve.threshold), .info)
+            return input
+        }
+        let deepest = curve.deepest
+        let minutes = Int(deepest.time) / 60
+        let seconds = Int(deepest.time) % 60
+        onLog?(String(format: "  loud spots: typical %.1f LUFS, turned down above %.1f — %.0f s turned down, deepest %.1f dB at %d:%02d",
+                      curve.typical, curve.threshold, curve.seconds(below: -0.5), deepest.gainDB, minutes, seconds), .info)
+
+        let gainURL = work.appendingPathComponent("\(stem)_loudspots_gain.f32")
+        try LoudSpotLeveler.f32leData(LoudSpotLeveler.controlSignal(curve, duration: duration))
+            .write(to: gainURL)
+        let leveledURL = work.appendingPathComponent("\(stem)_loudspots.wav")
+        let spread = isStereo ? ",pan=stereo|c0=c0|c1=c0" : ""
+        try await FFmpegRunner.run(exe: tools.ffmpeg, args: [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", input.path,
+            "-f", "f32le", "-ar", "\(LoudSpotLeveler.controlRate)", "-ch_layout", "mono", "-i", gainURL.path,
+            "-filter_complex", "[1:a]aresample=\(sr),\(LoudSpotLeveler.unitySnap)\(spread)[gain];[0:a][gain]amultiply",
+            "-c:a", "pcm_f32le", "-ar", "\(sr)", "-ac", isStereo ? "2" : "1"
+        ] + FFmpegFilters.wavMuxerOptions + [leveledURL.path], fileDuration: duration)
+        try? FileManager.default.removeItem(at: gainURL)
+
+        // amultiply ends with the shorter input, and the control signal is
+        // written a second longer than the audio, so the result should be
+        // exactly as long as what went in. Hold it to that.
+        let leveledDuration = try await FFmpegRunner.renderedDuration(ffprobe: tools.ffprobe, url: leveledURL)
+        guard abs(leveledDuration - duration) < 0.01 else {
+            throw ProcessingError.ffmpegFailed(
+                code: -1,
+                message: String(format: "Loud Spots wrote %.3f s of a %.3f s file", leveledDuration, duration)
+            )
+        }
+        return leveledURL
     }
 
     /// Single EBU R128 pass over `url` with true-peak metering, read from the
