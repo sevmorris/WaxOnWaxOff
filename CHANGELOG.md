@@ -4,6 +4,8 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.24.0] — 2026-12-18
+
 WaxOn can now turn down only the loud spots of a recording: a laugh, a shout, a guest who leaned in. Nothing is turned up, so the pauses of a solo voice do not pump the way they can under Dynamic Leveling.
 
 **Added**
@@ -18,6 +20,9 @@ WaxOn can now turn down only the loud spots of a recording: a laugh, a shout, a 
 
 **Documentation**
 - The manual, the theory page and the app's help describe Loud Spots, and point a solo voice to it rather than to Dynamic Leveling.
+
+**Developer**
+- `LoudSpotLeveler` holds the measurement parsing, the gain curve and the control signal, as pure functions with tests of their own. `AudioProcessor.levelLoudSpots` runs it between the filters and Dynamic Leveling. `WaxOnSettings` gains `loudSpotsEnabled` and `loudSpotsThreshold`, and `leveling`, which the control bar sets. `SignalChainChoiceCell` is the bar's new three-way cell. `DiskSpaceChecker`'s WaxOn multiplier is 5.
 
 ## [2.23.0] — 2026-12-12
 
