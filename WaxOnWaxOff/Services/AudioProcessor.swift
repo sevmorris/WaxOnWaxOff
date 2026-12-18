@@ -574,9 +574,10 @@ actor AudioProcessor {
         let f = Int(500.0 - amount * 350.0)          // frame ms: 500 → 150
         let g = gaussianWindowSize(amount: amount)   // gaussian: 31 → 15 (odd)
         let m = 2.0 + amount * 4.0                  // max gain factor: 2x → 6x (+6 to +15 dB)
-        // c=0 (channel-coupling off) keeps stereo gain decisions decoupled —
-        // the default in modern FFmpeg, but pinned explicitly so behavior
-        // stays stable across FFmpeg upgrades.
+        // c=0 is DC correction off (`correctdc`), which is FFmpeg's default
+        // anyway; it is not channel coupling. Coupling (`n`) stays at its
+        // default, on, so a stereo file gets one gain for both channels and
+        // keeps its image. Mono and Split L/R passes have one channel.
         return "dynaudnorm=f=\(f):g=\(g):p=0.95:m=\(String(format: "%.1f", m)):c=0"
     }
 

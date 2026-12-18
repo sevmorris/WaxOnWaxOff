@@ -4,6 +4,10 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Documentation**
+- The manual mentions the SOURCE badge on the format line, which 2.24.0 added.
+- The theory page said Dynamic Leveling's `c=0` turned channel coupling off. In FFmpeg 9.0.3, `c` is DC correction, and coupling stays on: a stereo file gets one gain for both channels. The page and a code comment now say so. The audio is unchanged.
+
 ## [2.24.1] — 2026-12-18
 
 A wording change in WaxOn's control bar.

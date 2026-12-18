@@ -885,8 +885,9 @@
     <p>Two parameters are fixed across the slider range:</p>
     <ul>
       <li><code>p=0.95</code> — target peak amplitude per frame (≈ −0.4 dBFS).</li>
-      <li><code>c=0</code> — channel coupling off, so gain decisions stay per-channel. This is the default in modern FFmpeg, but it is pinned explicitly so behavior stays stable across FFmpeg upgrades.</li>
+      <li><code>c=0</code> — DC correction off, which is also FFmpeg's default. In FFmpeg 9.0.3, <code>c</code> is the short name of <code>correctdc</code>, not of channel coupling.</li>
     </ul>
+    <p>Channel coupling (<code>n</code>) is left at its default, on. A stereo file therefore gets one gain for both channels, computed from the louder channel in each frame, and its stereo image stays where it was. Mono output and Split L/R have one channel per pass, so coupling does not apply to them.</p>
     <p>Gentle is the right starting point for most material. Aggressive is appropriate when level differences are extreme and the source already has significant background noise that boosting won't make materially worse.</p>
 
     <h3>Placement in the Pipeline</h3>
