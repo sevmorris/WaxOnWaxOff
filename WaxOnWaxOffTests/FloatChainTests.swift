@@ -78,6 +78,7 @@ final class FloatChainTests: XCTestCase {
                 ("norm off", { _ in }),
                 ("norm on", { $0.loudnormEnabled = true }),
                 ("leveling", { $0.dynamicLevelingEnabled = true }),
+                ("loud spots", { $0.loudSpotsEnabled = true }),
                 ("phase rotation off", { $0.phaseRotationEnabled = false }),
             ]
             for (name, change) in cases {

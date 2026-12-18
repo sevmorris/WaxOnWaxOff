@@ -582,13 +582,13 @@
     <p>A collapsible panel on the right edge of the window holds the output format settings for the current mode. These are the sample rate, the channels, and the output directory. In WaxOn it also holds Original Files, which sets what happens to the source files after a batch. To open or close the panel, click the Settings sidebar toggle at the far right of the toolbar.</p>
 
     <h3>Processor Strip</h3>
-    <p>The bar across the bottom of the window holds all the processing controls for the current mode. It shows the stages from left to right in the order that they process the audio, with an arrow from each stage to the next. In WaxOn the stages are high-pass, phase rotation, Dynamic Leveling, and loudness normalization. In WaxOff the stages are phase rotation, target loudness, and the true-peak limiter, then an <strong>Output</strong> box. WaxOff always applies phase rotation, so its box shows <strong>ALWAYS ON</strong> and has no toggle. The Output box shows the files that WaxOff writes, with the bit depth or the bit rate and the sample rate of each file. It has no controls. To change the output, use the Settings sidebar. A knob is in the same box as the toggle of its stage. A toggle shows orange when it is on, and the box of a stage that is on has an orange border. To adjust a knob, drag it vertically, use the scroll wheel, or press the arrow keys when the knob has focus. A knob moves in discrete steps. Most controls show a short helper line below them. Every control has a tooltip. The app keeps all the values between sessions, and a preset records them.</p>
+    <p>The bar across the bottom of the window holds all the processing controls for the current mode. It shows the stages from left to right in the order that they process the audio, with an arrow from each stage to the next. In WaxOn the stages are high-pass, phase rotation, leveling, and loudness normalization. The leveling box has three buttons in place of a toggle: <strong>Off</strong>, <strong>Loud Spots</strong> and <strong>Dynamic</strong>. In WaxOff the stages are phase rotation, target loudness, and the true-peak limiter, then an <strong>Output</strong> box. WaxOff always applies phase rotation, so its box shows <strong>ALWAYS ON</strong> and has no toggle. The Output box shows the files that WaxOff writes, with the bit depth or the bit rate and the sample rate of each file. It has no controls. To change the output, use the Settings sidebar. A knob is in the same box as the toggle of its stage. A toggle shows orange when it is on, and the box of a stage that is on has an orange border. To adjust a knob, drag it vertically, use the scroll wheel, or press the arrow keys when the knob has focus. A knob moves in discrete steps. Most controls show a short helper line below them. Every control has a tooltip. The app keeps all the values between sessions, and a preset records them.</p>
   </section>
 
   <!-- WaxOn Mode -->
   <section id="waxon-overview">
     <h2>WaxOn Mode <span class="mode-badge mode-waxon">WaxOn</span></h2>
-    <p>WaxOn prepares raw podcast recordings for editing in a DAW. WaxOn does high-pass filtering, optional Dynamic Leveling, optional loudness normalization, phase rotation, and a fixed −1.0 peak ceiling. The output is 24-bit WAV files for Logic Pro, Reaper, or a different editor.</p>
+    <p>WaxOn prepares raw podcast recordings for editing in a DAW. WaxOn does high-pass filtering, optional leveling (Loud Spots or Dynamic Leveling), optional loudness normalization, phase rotation, and a fixed −1.0 peak ceiling. The output is 24-bit WAV files for Logic Pro, Reaper, or a different editor.</p>
     <p>WaxOn is a first-step ingest processor. It puts your raw recordings into a consistent format before you edit them. WaxOn does not do spectral repair, noise reduction, or multiband restoration. For a recording with noise problems, de-essing needs, or other surgical work, use a dedicated tool such as iZotope RX.</p>
 
     <h3>Quick Start</h3>
@@ -693,14 +693,29 @@
           <td>This is a 200 Hz allpass filter. It reduces the peak asymmetry of a voice recording and gives 1–4 dB more headroom before the limiter. You cannot hear the effect on speech. Keep this setting on unless you have a specific reason to turn it off.</td>
         </tr>
         <tr>
+          <td>Leveling</td>
+          <td>Off · Loud Spots · Dynamic · default Off</td>
+          <td>This setting selects the leveler. Only one runs at a time.</td>
+        </tr>
+        <tr>
+          <td>Loud Spots</td>
+          <td>Leveling choice</td>
+          <td>This is downward-only leveling. WaxOn finds the typical speech level of the file and decreases the level of each stretch that is louder than that by more than <strong>Above Typical</strong>, such as a laugh or a shout. It never increases the level, and it does not change the other parts of the file. Use it for a solo voice or an interview with a few loud moments. Refer to the <a href="theory.html#loud-spots">Theory of Operation</a>.</td>
+        </tr>
+        <tr>
+          <td>Above Typical</td>
+          <td>+2 to +8 LU · 1 LU steps · default +4</td>
+          <td>This is how far above the typical level a stretch can go before Loud Spots decreases it to that line. A lower value changes more of the file. The control is not available when Leveling is Off.</td>
+        </tr>
+        <tr>
           <td>Dynamic Leveling</td>
-          <td>On · Off · default Off</td>
-          <td>This is bidirectional dynamic normalization. Use it for panel recordings, live Q&amp;As, and multi-guest sources with inconsistent voice levels. Do not use it for a solo voice: it can cause pumping artifacts on a recording with natural pauses. Refer to the <a href="theory.html#dynamic-leveling">Theory of Operation</a>.</td>
+          <td>Leveling choice</td>
+          <td>This is bidirectional dynamic normalization. Use it for panel recordings, live Q&amp;As, and multi-guest sources with inconsistent voice levels. Do not use it for a solo voice: it can cause pumping artifacts on a recording with natural pauses. Use Loud Spots instead. Refer to the <a href="theory.html#dynamic-leveling">Theory of Operation</a>.</td>
         </tr>
         <tr>
           <td>Strength</td>
           <td>Gentle → Aggressive · 9 positions · default Medium</td>
-          <td>This setting controls the speed and the quantity of the Dynamic Leveling adjustment. The control is not available when Dynamic Leveling is off. Refer to <strong>Leveling strength</strong> below.</td>
+          <td>This setting controls the speed and the quantity of the Dynamic Leveling adjustment. The knob shows when Leveling is Dynamic. Refer to <strong>Leveling strength</strong> below.</td>
         </tr>
         <tr>
           <td>Loudness Norm</td>
@@ -738,6 +753,12 @@
         <div>
           <strong>Filter, Channel &amp; Resample</strong>
           <span>One high-pass filter operates at <code>max(cutoff, 20 Hz)</code>. Thus a 20 Hz floor stays even when HPF is Off, and WaxOn always removes the DC offset. Channel selection is next if you select Mono output. An optional 200 Hz allpass filter for phase rotation follows. It reduces the peak asymmetry and gives the limiter more headroom. The default is on. WaxOn then resamples the audio to the target rate. The output of this stage is a 32-bit float WAV file at the target sample rate. Thus a peak that the filters lift above full scale does not clip.</span>
+        </div>
+      </li>
+      <li>
+        <div>
+          <strong>Loud Spots <span class="tag">Optional</span></strong>
+          <span>This stage is downward-only leveling. WaxOn measures the short-term loudness of the file with the FFmpeg <code>ebur128</code> filter, every 100 ms over 3 s windows. The median of the speech is the typical level. Each stretch more than <strong>Above Typical</strong> over it is decreased to that line. The gain starts down about one second before the stretch and comes back about one second after it, and is smoothed. Silence between words keeps the gain of the speech around it, so the pauses do not pump. Nothing is turned up, and the rest of the file is not changed. Loud Spots and Dynamic Leveling are alternatives: you select one in the Leveling box. Refer to <a href="theory.html#loud-spots">Loud Spots</a> in the Theory of Operation.</span>
         </div>
       </li>
       <li>
@@ -1165,7 +1186,7 @@ HH:MM:SS Title</code></pre>
 
     <h3>Finding the Loudest Part</h3>
     <p>Set a compressor or a limiter where the file is loudest, because that is where it does the most work. Select the file and read the <strong>LOUDEST</strong> stat. Go to that time in your DAW and adjust the threshold and the ratio there. On the waveform, the ▼ marks the same part, and the red parts (light mode) or yellow parts (dark mode) show the other loud parts. Put the pointer on one of them to see its time. Click the ▼ to hear the loudest part, or click a different loud part to play from there.</p>
-    <p>After WaxOn processes a file with Dynamic Leveling on, select the file to see the colours of the output file. They are more even than the colours of the source, because the leveling decreases the level of the loud parts and increases the level of the quiet parts. Loudness normalization and WaxOff's linear gain change the level of the full file by the same quantity. Thus they do not change the colours.</p>
+    <p>After WaxOn processes a file with Dynamic Leveling on, select the file to see the colours of the output file. They are more even than the colours of the source, because the leveling decreases the level of the loud parts and increases the level of the quiet parts. Loud Spots makes only the hottest colours cooler. Loudness normalization and WaxOff's linear gain change the level of the full file by the same quantity. Thus they do not change the colours.</p>
 
     <h3>Hearing What the Processing Did</h3>
     <p>Select a processed file and start playback. Press <kbd>S</kbd> to change between the source and the output at the same position. Keep <strong>Match Loudness</strong> on. A louder version almost always sounds better, so without the match you compare mostly the level. With the match, you hear what the filters, the leveling and the limiter did. Turn it off to hear the change in level, for example how much WaxOn's loudness normalization increased a quiet recording. Refer to <a href="#source-output">Source and Output</a>.</p>

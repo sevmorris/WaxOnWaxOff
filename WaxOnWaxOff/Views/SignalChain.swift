@@ -156,6 +156,64 @@ struct SignalChainSwitchCell: View {
     }
 }
 
+/// A stage that is bypassed or runs one of a few ways: its label, one button
+/// per choice stacked where a switch would be, and the chosen one's caption.
+/// WaxOn's leveling stage is one: off, Loud Spots or Dynamic Leveling. A
+/// switch for each would have taken a card of its own, and the bar has no
+/// room for another at the window's narrowest.
+struct SignalChainChoiceCell<Choice: Hashable>: View {
+    struct Option {
+        let choice: Choice
+        let title: String
+        let caption: String
+        let help: String
+    }
+
+    /// May hold a line break, for a two-line label.
+    let label: String
+    let options: [Option]
+    @Binding var selection: Choice
+
+    private var selected: Option? { options.first { $0.choice == selection } }
+
+    var body: some View {
+        VStack(spacing: SignalChain.rowGap) {
+            SignalChainLabel(text: label)
+
+            VStack(spacing: 5) {
+                ForEach(options, id: \.choice) { option in
+                    let isOn = option.choice == selection
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) { selection = option.choice }
+                    } label: {
+                        Text(option.title)
+                            .font(AppFont.sectionLabel)
+                            .kerning(0.4)
+                            .foregroundStyle(isOn ? Color.white : Color.secondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 22)
+                            .background(
+                                Capsule().fill(isOn ? AnyShapeStyle(Color.brandAccent) : AnyShapeStyle(Color.primary.opacity(0.08)))
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(option.help)
+                    .accessibilityLabel(option.title.capitalized)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+            .frame(height: SignalChain.controlHeight)
+
+            SignalChainCaption(text: selected?.caption ?? "")
+        }
+        .padding(.horizontal, 12)
+        .frame(width: SignalChain.cellWidth, height: SignalChain.cellHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(SignalChain.spokenLabel(label))
+    }
+}
+
 /// A stage that always runs: its label, a badge where a switch would be, and a
 /// short caption. WaxOff's phase rotation is one: `DeliveryProcessor` applies
 /// it to every file, so a switch would offer a choice that does not exist,

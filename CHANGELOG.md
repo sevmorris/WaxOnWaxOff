@@ -4,6 +4,18 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+WaxOn can now turn down only the loud spots of a recording: a laugh, a shout, a guest who leaned in. Nothing is turned up, so the pauses of a solo voice do not pump the way they can under Dynamic Leveling.
+
+**Added**
+- **Loud Spots.** WaxOn finds the typical speech level of the file, the median of its short-term loudness, and turns each stretch more than **Above Typical** over it (+2 to +8 LU, default +4) down to that line. The cut starts about a second before the stretch and ends about a second after it. Silence keeps the gain of the speech around it. The rest of the file leaves the stage sample for sample as it came in. The Console says how much was turned down and where the deepest cut is. On a 67-minute interview it turned a 20-second burst 12 LU over typical down by up to 7.8 dB, moved under six minutes of the file, and added about 7 seconds to the run.
+
+**Changed**
+- **The leveling stage has three choices: Off, Loud Spots and Dynamic.** A separate Loud Spots stage would not fit the control bar at the window's narrowest, and the two levelers are alternatives. Settings and presets saved with Dynamic Leveling on keep it.
+- The free disk space WaxOn asks for before a batch allows for Loud Spots' intermediate file.
+
+**Documentation**
+- The manual, the theory page and the app's help describe Loud Spots, and point a solo voice to it rather than to Dynamic Leveling.
+
 ## [2.23.0] — 2026-12-12
 
 WaxOff now applies one gain to the whole file, every time. Before, it could change the level from moment to moment in a mix with a loud peak or a wide loudness range. Such a mix can sound different from the one 2.22.2 made, most of all in a quiet opening.

@@ -19,7 +19,7 @@
 
 **WaxOn/WaxOff** solves a specific problem: you receive a guest recording that's quiet, uneven, or poorly leveled, and you need a consistent prep WAV before you open your session—or a finished mix normalized to your delivery spec. No import-normalize-export dance. No sending audio to a cloud service.
 
-WaxOn **conditions** level and dynamics (high-pass, optional dynamic leveling, optional EBU R128 gain, a fixed −1.0 peak ceiling). For plosives, clicks, and heavy noise, use a repair tool (e.g. iZotope RX) before WaxOn.
+WaxOn **conditions** level and dynamics (high-pass, optional Loud Spots or Dynamic Leveling, optional EBU R128 gain, a fixed −1.0 peak ceiling). For plosives, clicks, and heavy noise, use a repair tool (e.g. iZotope RX) before WaxOn.
 
 <p align="center">
   <img src="docs/images/waxon-waveform.png" width="49%" alt="WaxOn — waveform audit and signal conditioning" />
@@ -43,6 +43,7 @@ The app runs in two stages that map onto the two moments in podcast production w
 *Use on raw recordings prior to non-destructive editing.*
 
 * **High-Pass Filter:** On (80 Hz) or Off (20 Hz DC floor). DC offset always removed.
+* **Loud Spots:** Optional downward-only leveling. Stretches more than a set amount (+2 to +8 LU, default +4) above the file's typical speech loudness are turned down to that line; nothing is turned up, and the rest of the file is not touched by this stage. For a solo voice or an interview with a few loud moments.
 * **Dynamic Leveling:** Optional `dynaudnorm` with adjustable strength (Gentle → Aggressive) for panel/multi-voice sources with inconsistent levels.
 * **Loudness Normalization:** Optional EBU R128 linear gain — integrated loudness measured once with `ebur128`, then one constant gain (dynamics fully preserved; default off). See [Theory of Operation](https://sevmorris.github.io/WaxOnWaxOff/manual/theory.html).
 * **Floor Monitoring:** Estimated noise floor detection with color-coded warning badges.
