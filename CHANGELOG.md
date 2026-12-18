@@ -13,6 +13,9 @@ WaxOn can now turn down only the loud spots of a recording: a laugh, a shout, a 
 - **The leveling stage has three choices: Off, Loud Spots and Dynamic.** A separate Loud Spots stage would not fit the control bar at the window's narrowest, and the two levelers are alternatives. Settings and presets saved with Dynamic Leveling on keep it.
 - The free disk space WaxOn asks for before a batch allows for Loud Spots' intermediate file.
 
+**Fixed**
+- **Switching between source and output no longer moves the waveform.** The OUTPUT badge on the line under the file's name made that line a little taller, so the line and the waveform below it moved down whenever the output showed. The badge no longer changes the line's height, and the source now gets a SOURCE badge of the same width, so the text after it stays put too.
+
 **Documentation**
 - The manual, the theory page and the app's help describe Loud Spots, and point a solo voice to it rather than to Dynamic Leveling.
 
