@@ -6,6 +6,14 @@ nonisolated private let audioProcessorLogger = Logger(subsystem: "io.github.sevm
 struct JobInput: Sendable {
     let id: UUID
     let url: URL
+    /// The file's own channel choice, nil to follow the batch's settings.
+    let channelMode: WaxOnChannelMode?
+
+    nonisolated init(id: UUID, url: URL, channelMode: WaxOnChannelMode? = nil) {
+        self.id = id
+        self.url = url
+        self.channelMode = channelMode
+    }
 }
 
 actor AudioProcessor {
@@ -56,7 +64,7 @@ actor AudioProcessor {
             do {
                 try Task.checkCancellation()
                 self.onFileStarted?(input.id)
-                guard let result = try await self.processOne(input.url, id: input.id, tools: tools, allocator: allocator) else {
+                guard let result = try await self.processOne(input, tools: tools, allocator: allocator) else {
                     let failure = WaxOnJobFailure(
                         id: input.id,
                         message: ProcessingError.outputMissing.errorDescription ?? "No output produced"
@@ -142,7 +150,8 @@ actor AudioProcessor {
 
     /// Renders exactly one output file. Called once for Mono and Stereo, and
     /// twice for Split L/R — once per source channel, each with its own
-    /// measurement and gain.
+    /// measurement and gain. The channels come from `channel` and `forceMono`,
+    /// never from `settings`, which a file's own choice can override.
     private func renderOne(
         _ input: URL,
         tools: FFmpegManager.Paths,
@@ -390,7 +399,11 @@ actor AudioProcessor {
     }
 
     /// Probes the source once, then renders the one or two files this job owes.
-    private func processOne(_ input: URL, id: UUID, tools: FFmpegManager.Paths, allocator: OutputAllocator) async throws -> JobResult? {
+    private func processOne(_ job: JobInput, tools: FFmpegManager.Paths, allocator: OutputAllocator) async throws -> JobResult? {
+        let input = job.url
+        let id = job.id
+        // The batch's settings with this file's own channel choice, if it has one.
+        let settings = self.settings.applying(job.channelMode)
         guard FileManager.default.fileExists(atPath: input.path) else {
             throw ProcessingError.invalidInput
         }

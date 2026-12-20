@@ -906,7 +906,7 @@
     <p>The WaxOn pipeline stage order is deliberate:</p>
     <ol>
       <li><strong>High-pass filter first</strong>: A high-pass at 80 Hz (when enabled) or 20 Hz (DC floor when off) runs before any gain stage. Low-frequency energy is disproportionately loud and would cause the loudness measurement to underestimate the actual loudness of content you care about, and cause the limiter to work harder than necessary on energy that isn't perceptually meaningful.</li>
-      <li><strong>Channel selection before phase rotation</strong>: If extracting mono from a stereo source, do it first so the allpass filter operates on the actual mono signal, not a wider stereo version of it. Multichannel sources (&gt;2 ch) downmix to mono with a warning. Stereo output passes a stereo source's two channels through unchanged. Split L/R runs the whole chain once for each channel, each as a mono signal. The loudness measurement then also measures the real output signal.</li>
+      <li><strong>Channel selection before phase rotation</strong>: If extracting mono from a stereo source, do it first so the allpass filter operates on the actual mono signal, not a wider stereo version of it. Multichannel sources (&gt;2 ch) downmix to mono with a warning. Stereo output passes a stereo source's two channels through unchanged. Split L/R runs the whole chain once for each channel, each as a mono signal. A file can have its own Stereo, Mono — Left or Mono — Right choice in place of the batch setting; it changes this stage only, and every later stage then runs on the channels it leaves. The loudness measurement then also measures the real output signal.</li>
       <li><strong>Phase rotation before normalization</strong>: Reduces crest factor so that the loudness measurement sees a waveform that more accurately represents what the limiter will see after normalization.</li>
       <li><strong>Leveling before normalization</strong>: Loud Spots or Dynamic Leveling runs after filtering. Bringing the overall level balance closer to even before the loudness measurement means the integrated loudness measurement reflects the typical level of the material rather than being skewed by large quiet sections or loud outliers.</li>
       <li><strong>Peak control last (always on)</strong>: After any optional loudness normalization. When Loudness Norm is on, a brick-wall limiter holds sample peaks at −1.0 dBFS; when off, a downward-only gain brings the measured true peak to −1.0 dBTP. Either way the value is fixed, not user-configurable in WaxOn (unlike WaxOff's true-peak knob). Note the ceilings differ in kind: only the Norm-off route is true-peak accurate, so an ingest file with strong inter-sample peaks can sit a few tenths above −1.0 dBTP with Norm on. That is deliberate — WaxOff enforces the strict true-peak ceiling at delivery.</li>
@@ -918,7 +918,7 @@
     <h3>Split L/R for Two-Microphone Recordings</h3>
     <p>Field recorders and two-input interfaces routinely write one speaker to the left channel and another to the right. That file is not a stereo image; it is two mono takes sharing a container. Split L/R treats it as such: WaxOn runs the whole pipeline once per channel and writes two mono files, tagged <code>-L-</code> and <code>-R-</code>.</p>
     <p>Each channel is measured and gained <em>independently</em>, and that is the point of the mode rather than an implementation detail. Two people rarely sit the same distance from their microphones, so a shared gain would carry that imbalance into the edit. Because there is no stereo image to preserve, decoupling the channels costs nothing.</p>
-    <p>The mode needs exactly two channels. A mono source, or one with more than two, falls back to a single mono file and says so in the console rather than guessing at what the user meant.</p>
+    <p>The mode needs exactly two channels. A mono source, or one with more than two, falls back to a single mono file and says so in the console rather than guessing at what the user meant. A file with its own channel choice is also written once, as that choice says, so a stereo room recording can go through in the same batch as the two-microphone files.</p>
 
     <h3>Constant Gain, No Dynamics</h3>
     <p>With Loudness Norm on, WaxOn measures integrated loudness once with <code>ebur128</code> and applies a single constant gain — no macro-dynamic compression. A staging file only needs to arrive at a consistent level; measuring once and applying one gain does that. WaxOff normalizes the same way.</p>
@@ -1160,6 +1160,11 @@
           <td>Channels</td>
           <td>Mono · Stereo · Split L/R</td>
           <td>Mono</td>
+        </tr>
+        <tr>
+          <td>Output Channels (one file)</td>
+          <td>Follow Settings · Stereo · Mono — Left · Mono — Right</td>
+          <td>Follow Settings</td>
         </tr>
         <tr>
           <td>Channel (mono)</td>

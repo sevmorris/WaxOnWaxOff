@@ -115,6 +115,62 @@ extension WaxOnSettings {
     }
 }
 
+/// How one file's channels are handled, in place of the Channels setting for
+/// that file alone.
+///
+/// Mono names its channel, because which channel holds the voice is a fact
+/// about the recording: a file with its voice on the right would come out
+/// silent under a Left meant for the rest of the batch.
+///
+/// nil on a `FileItem` is the default and means the file follows the settings,
+/// Split L/R included. Split L/R is not a choice here, so a file set to one of
+/// these in a Split L/R batch is written as one file.
+enum WaxOnChannelMode: String, CaseIterable, Sendable {
+    case stereo
+    case monoLeft
+    case monoRight
+
+    /// Menu wording.
+    var label: String {
+        switch self {
+        case .stereo:    return "Stereo"
+        case .monoLeft:  return "Mono — Left"
+        case .monoRight: return "Mono — Right"
+        }
+    }
+
+    /// The short form shown on the row.
+    var badge: String {
+        switch self {
+        case .stereo:    return "stereo"
+        case .monoLeft:  return "mono L"
+        case .monoRight: return "mono R"
+        }
+    }
+}
+
+extension WaxOnSettings {
+    /// These settings as they apply to a file with its own channel choice, or
+    /// unchanged for one without. `nonisolated` because `AudioProcessor`, an
+    /// actor, calls it per job.
+    nonisolated func applying(_ mode: WaxOnChannelMode?) -> WaxOnSettings {
+        var settings = self
+        switch mode {
+        case nil:
+            break
+        case .stereo:
+            settings.outputChannels = .stereo
+        case .monoLeft:
+            settings.outputChannels = .mono
+            settings.channel = .left
+        case .monoRight:
+            settings.outputChannels = .mono
+            settings.channel = .right
+        }
+        return settings
+    }
+}
+
 extension WaxOnSettings {
     /// The source channel each output of a job was made from alone, in the
     /// order `AudioProcessor` writes them, nil for an output made from every

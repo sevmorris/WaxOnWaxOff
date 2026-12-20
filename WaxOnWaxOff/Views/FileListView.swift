@@ -17,9 +17,11 @@ struct FileListView: View {
                 FileRowView(
                     file: file,
                     isProcessing: viewModel.isProcessing,
-                    channelBadge: channelBadge(for: file)
+                    channelBadge: Self.channelBadge(for: file, settings: viewModel.settings),
+                    channelMode: file.channelMode
                 )
                     .tag(file.id)
+                    .contextMenu { outputChannelsMenu(for: file) }
             }
             .onDelete { offsets in
                 viewModel.removeFiles(at: offsets)
@@ -38,16 +40,47 @@ struct FileListView: View {
         )
     }
 
+    /// The file's own channel choice. A right-click inside the selection acts on
+    /// the whole selection, and one outside it on the row alone, as in Finder.
+    private func outputChannelsMenu(for file: FileItem) -> some View {
+        let targets = viewModel.selectedFileIDs.contains(file.id) ? viewModel.selectedFileIDs : [file.id]
+        return Menu {
+            channelModeItem("Follow Settings", mode: nil, targets: targets)
+            Divider()
+            ForEach(WaxOnChannelMode.allCases, id: \.self) { mode in
+                channelModeItem(mode.label, mode: mode, targets: targets)
+            }
+        } label: {
+            Label("Output Channels", systemImage: "waveform")
+        }
+        .disabled(!viewModel.files.contains { targets.contains($0.id) && viewModel.canSetChannelMode($0) })
+    }
+
+    /// A toggle, so the menu draws its own checkmark. Choosing the item that is
+    /// already checked leaves it checked.
+    private func channelModeItem(_ title: String, mode: WaxOnChannelMode?, targets: Set<UUID>) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { viewModel.allFiles(in: targets, have: mode) },
+            set: { _ in viewModel.setChannelMode(mode, for: targets) }
+        ))
+    }
+
     /// In WaxOn we surface the inverse of WaxOff's MONO→STEREO badge: whenever
     /// channels are about to be discarded or folded together, the badge is a
     /// heads-up so a stereo room recording isn't silently turned into a
     /// single-channel grab, and a surround stem isn't silently folded to two.
     /// Both output modes are covered — a channel-destructive conversion should
     /// not be announced in one and silent in the other.
-    private func channelBadge(for file: FileItem) -> ChannelBadge? {
+    ///
+    /// A file with its own channel choice shows that choice in a badge of its
+    /// own, which already says it when one channel of two is kept. Only a
+    /// multichannel source gets both, since neither choice says it is downmixed.
+    static func channelBadge(for file: FileItem, settings batch: WaxOnSettings) -> ChannelBadge? {
         guard let info = file.fileInfo else { return nil }
+        if file.channelMode != nil, info.channelCount <= 2 { return nil }
+        let settings = batch.applying(file.channelMode)
 
-        switch viewModel.settings.outputChannels {
+        switch settings.outputChannels {
         case .stereo:
             // Stereo output: only a >2-channel source loses anything. A mono
             // source is duplicated into both channels, which discards nothing.
@@ -80,12 +113,12 @@ struct FileListView: View {
         guard info.channelCount > 1 else { return nil }
 
         if info.channelCount == 2 {
-            let isLeft = viewModel.settings.channel == .left
+            let isLeft = settings.channel == .left
             let tag = isLeft ? "L" : "R"
             let word = isLeft ? "left" : "right"
             return ChannelBadge(
                 label: "STEREO→MONO \(tag)",
-                help: "Stereo source — only the \(word) channel will be kept in the mono output. Switch Channels to Stereo in Settings to keep both channels."
+                help: "Stereo source — only the \(word) channel will be kept in the mono output. Switch Channels to Stereo in Settings to keep both channels, or right-click the file to set it on its own."
             )
         }
         return ChannelBadge(
@@ -112,6 +145,8 @@ struct FileRowView: View {
     /// Gating on the flag rather than on `metadata.isEmpty` alone keeps the
     /// badge from silently appearing in WaxOn if it ever gains metadata.
     var showsMetadataBadge: Bool = false
+    /// The file's own channel choice. WaxOn only; nil shows no badge.
+    var channelMode: WaxOnChannelMode? = nil
 
     /// The warning triangle uses the same mode-aware FLOOR classifier as the stats
     /// panel: it fires only at a flagged severity, and never in WaxOff (where a mix may
@@ -136,6 +171,22 @@ struct FileRowView: View {
                         .background(.secondary.opacity(0.15))
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                         .help(badge.help)
+                }
+
+                // Stays once the file is processed: it then says how the output
+                // was made.
+                if let channelMode {
+                    Text(channelMode.badge)
+                        .font(.caption2)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .help(file.isProcessed
+                              ? "This file had its own channel choice: \(channelMode.label)."
+                              : "This file has its own channel choice in place of the Channels setting: \(channelMode.label). Right-click to change it.")
+                        .accessibilityLabel("Output channels: \(channelMode.label)")
                 }
 
                 // Deliberately NOT gated on `!file.isProcessed`, which is where
