@@ -22,14 +22,20 @@ enum DiskSpaceChecker {
     /// to DeliveryProcessor, update this multiplier to match.
     private static let waxOffTempMultiplier: Int64 = 2
 
+    /// `stereoOutputs` says, per input, whether it is written in stereo. A mono
+    /// source is then counted at two channels, since every file made from it has
+    /// two. A source with more channels than its output keeps its own size.
     static func waxOnBatchBlockedReason(
         inputURLs: [URL],
+        stereoOutputs: [Bool],
         outputDirectories: [URL],
         concurrentJobs: Int
     ) -> String? {
         guard !inputURLs.isEmpty else { return nil }
 
-        let decodedSizes = inputURLs.map { decodedPCMBytes(for: $0) }
+        let decodedSizes = zip(inputURLs, stereoOutputs).map { url, stereo in
+            decodedPCMBytes(for: url, minimumChannels: stereo ? 2 : 1)
+        }
         guard decodedSizes.contains(where: { $0 > 0 }) else { return nil }
 
         let largestDecoded = decodedSizes.max() ?? 0

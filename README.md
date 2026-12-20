@@ -50,6 +50,7 @@ The app runs in two stages that map onto the two moments in podcast production w
 * **Peak Control:** Fixed −1.0 ceiling, applied two ways. With Loudness Norm on, a brick-wall limiter holds sample peaks at −1.0 dBFS. With it off, a single downward gain brings true peak to −1.0 dBTP and nothing is limited (transparent when the source is already under ceiling).
 * **Phase Rotation:** Optional 200 Hz allpass filter to reduce peak asymmetry and maximize headroom (default on).
 * **Channels:** Mono (left or right channel), Stereo, or **Split L/R** — for one file holding two microphones with a different speaker on each channel. Split L/R preps each channel on its own and writes two mono files, each measured and gained independently, so a speaker who sat farther from the mic arrives at the same level.
+* **Channels for One File:** Right-click a file and open **Output Channels** to write it as Stereo, Mono — Left or Mono — Right while the rest of the batch follows the settings. It applies to every selected file, and a badge marks each file that has its own choice. The choice is not saved, and Split L/R stays a setting for the whole batch.
 * **Original Files:** Move originals to Trash when done, off by default. When it is on, each source goes to the Trash once all of its output files are written; a file that fails or may be damaged, or a cancelled batch, keeps its originals. Nothing is ever deleted outright.
 
 **Output Logic:** `{name}-{44k|48k}waxon.wav` (24-bit); Split L/R writes `{name}-L-{44k|48k}waxon.wav` and `{name}-R-…`

@@ -4,9 +4,19 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Added**
+- **Mono or stereo for each file in WaxOn.** Right-click a file and open **Output Channels** to choose Stereo, Mono — Left or Mono — Right, or **Follow Settings** to go back to the Channels setting, which is what every new file does. It works as ClipHack's does: the choice applies to every selected file, and a file with one shows a badge beside its name. Such a file is written once even when Channels is Split L/R. The choice stays with the file in the list. It is not saved, and no preset holds or changes it. It can't be changed during a batch or once the file is processed.
+
+**Fixed**
+- The free disk space WaxOn asks for before a batch counts a mono source written in stereo at two channels. It counted one, half of what such a file needs.
+
 **Documentation**
+- The manual, the theory page, the README and the app's help describe the per-file choice.
 - The manual mentions the SOURCE badge on the format line, which 2.24.0 added.
 - The theory page said Dynamic Leveling's `c=0` turned channel coupling off. In FFmpeg 9.0.3, `c` is DC correction, and coupling stays on: a stereo file gets one gain for both channels. The page and a code comment now say so. The audio is unchanged.
+
+**Developer**
+- `WaxOnChannelMode` is the choice, held on `FileItem` and passed in `JobInput`. `WaxOnSettings.applying(_:)` is the one place that says what it means against the batch's settings; the processor, the disk estimate, the row's badge and playback's source channel all use it.
 
 ## [2.24.1] — 2026-12-18
 

@@ -178,6 +178,31 @@ final class ContentViewModel {
     // callbacks to rows by id rather than by position.
     func moveFiles(from source: IndexSet, to destination: Int) { fileQueue.moveFiles(from: source, to: destination) }
 
+    // MARK: - Per-file channels
+
+    /// Whether the file's own channel choice can still change what is written.
+    /// A processed row is not processed again, so its choice stays as a record
+    /// of how its output was made, and a batch works from a snapshot.
+    func canSetChannelMode(_ file: FileItem) -> Bool {
+        canEditFileList && !file.isProcessed
+    }
+
+    /// Gives every file in `ids` its own channel choice, or with nil sets them
+    /// back to following the settings. Rows that can't take one are passed over.
+    func setChannelMode(_ mode: WaxOnChannelMode?, for ids: Set<UUID>) {
+        for index in files.indices where ids.contains(files[index].id) && canSetChannelMode(files[index]) {
+            files[index].channelMode = mode
+        }
+    }
+
+    /// Whether every file in `ids` has exactly this choice, nil being "follows
+    /// the settings". Drives the menu's checkmark; a selection that disagrees
+    /// shows none.
+    func allFiles(in ids: Set<UUID>, have mode: WaxOnChannelMode?) -> Bool {
+        let targets = files.filter { ids.contains($0.id) }
+        return !targets.isEmpty && targets.allSatisfy { $0.channelMode == mode }
+    }
+
     func applyPreset(_ preset: WaxOnPreset) {
         var applied = preset.settings
         applied.outputDirectoryPath = settings.outputDirectoryPath
@@ -209,7 +234,7 @@ final class ContentViewModel {
 
         let inputs = files.compactMap { file -> JobInput? in
             guard case .ready = file.status else { return nil }
-            return JobInput(id: file.id, url: file.url)
+            return JobInput(id: file.id, url: file.url, channelMode: file.channelMode)
         }
         guard !inputs.isEmpty else {
             alertMessage = "No files are ready to process — wait for analysis to finish or fix errors first."
@@ -229,6 +254,7 @@ final class ContentViewModel {
         let concurrentJobs = ProcessingConfig.maxConcurrentJobs
         if let reason = DiskSpaceChecker.waxOnBatchBlockedReason(
             inputURLs: inputs.map(\.url),
+            stereoOutputs: inputs.map { settings.applying($0.channelMode).outputChannels == .stereo },
             outputDirectories: outputDirectories,
             concurrentJobs: concurrentJobs
         ) {
@@ -244,6 +270,7 @@ final class ContentViewModel {
         let batchID = UUID()
         currentBatch = batchID
         let currentSettings = settings
+        let channelModes = Dictionary(uniqueKeysWithValues: inputs.map { ($0.id, $0.channelMode) })
         let trashOriginals = trashOriginals
 
         // `[self]` states what the Task already did implicitly: it holds the view
@@ -273,7 +300,7 @@ final class ContentViewModel {
                             self.fileQueue.attachOutputs(
                                 id: id,
                                 urls: result.outputs,
-                                sourceChannels: currentSettings.sourceChannels(
+                                sourceChannels: currentSettings.applying(channelModes[id] ?? nil).sourceChannels(
                                     outputCount: result.outputs.count,
                                     inputChannelCount: self.files[index].fileInfo?.channelCount
                                 )

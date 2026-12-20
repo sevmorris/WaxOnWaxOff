@@ -156,6 +156,10 @@ struct FileItem: Identifiable, Equatable {
     /// output, once there are outputs to choose from.
     var showingSource = false
     var metadata = EpisodeMetadata()
+    /// WaxOn's channel choice for this file alone. nil, the default, follows
+    /// the Channels setting. Kept on the file and not in `WaxOnSettings`, so
+    /// no preset carries it and it goes when the file leaves the list.
+    var channelMode: WaxOnChannelMode?
 
     init(url: URL) {
         self.id = UUID()
@@ -196,6 +200,6 @@ struct FileItem: Identifiable, Equatable {
     }
 
     static func == (lhs: FileItem, rhs: FileItem) -> Bool {
-        lhs.id == rhs.id && lhs.status == rhs.status && lhs.analysisStats == rhs.analysisStats && lhs.waveform == rhs.waveform && lhs.fileInfo == rhs.fileInfo && lhs.outputs == rhs.outputs && lhs.selectedOutputIndex == rhs.selectedOutputIndex && lhs.showingSource == rhs.showingSource && lhs.metadata == rhs.metadata
+        lhs.id == rhs.id && lhs.status == rhs.status && lhs.analysisStats == rhs.analysisStats && lhs.waveform == rhs.waveform && lhs.fileInfo == rhs.fileInfo && lhs.outputs == rhs.outputs && lhs.selectedOutputIndex == rhs.selectedOutputIndex && lhs.showingSource == rhs.showingSource && lhs.metadata == rhs.metadata && lhs.channelMode == rhs.channelMode
     }
 }

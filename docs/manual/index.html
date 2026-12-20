@@ -520,7 +520,7 @@
       <li><strong>Output: …</strong> — the file is processed. A green ✓ Complete indicator shows next to the filename. Click the folder icon to show the output file in the Finder</li>
       <li><strong>Error</strong> — the process failed and the message shows in the row</li>
     </ul>
-    <p>A file that clips or drops out shows a red waveform icon next to the filename, in the two modes. Put the pointer on the icon to see the number of places and the time of the first. Refer to <a href="#clipping">Clipping</a> and <a href="#dropouts">Dropouts</a>. In WaxOn, a file with a high estimated noise floor shows an orange warning triangle next to the filename. Put the pointer on the badge to see the detail. WaxOn also shows a badge for a channel conversion. A stereo source with Channels set to Mono shows a <strong>STEREO→MONO L</strong> or <strong>STEREO→MONO R</strong> badge. With Channels set to Mono or Split L/R, a source with more than two channels shows <strong>MULTI→MONO</strong>. With Channels set to Stereo, it shows <strong>MULTI→STEREO</strong>. With Split L/R, a mono source shows <strong>1 FILE</strong>, because WaxOn writes one mono file for it. Put the pointer on a badge to see what WaxOn will do. In WaxOff, a mono source shows a <strong>MONO</strong> badge. By default WaxOff upmixes the file to dual-mono stereo before it processes the audio. If you select Mono delivery, WaxOff does not upmix the file. In WaxOff, a file that has podcast metadata also shows a tag badge next to the filename. Refer to <a href="#waxoff-metadata">WaxOff Episode Metadata</a>.</p>
+    <p>A file that clips or drops out shows a red waveform icon next to the filename, in the two modes. Put the pointer on the icon to see the number of places and the time of the first. Refer to <a href="#clipping">Clipping</a> and <a href="#dropouts">Dropouts</a>. In WaxOn, a file with a high estimated noise floor shows an orange warning triangle next to the filename. Put the pointer on the badge to see the detail. WaxOn also shows a badge for a channel conversion. A stereo source with Channels set to Mono shows a <strong>STEREO→MONO L</strong> or <strong>STEREO→MONO R</strong> badge. With Channels set to Mono or Split L/R, a source with more than two channels shows <strong>MULTI→MONO</strong>. With Channels set to Stereo, it shows <strong>MULTI→STEREO</strong>. With Split L/R, a mono source shows <strong>1 FILE</strong>, because WaxOn writes one mono file for it. Put the pointer on a badge to see what WaxOn will do. A file with its own channel choice shows a <strong>stereo</strong>, <strong>mono L</strong> or <strong>mono R</strong> badge instead. Refer to <a href="#waxon-file-channels">Channels for One File</a>. In WaxOff, a mono source shows a <strong>MONO</strong> badge. By default WaxOff upmixes the file to dual-mono stereo before it processes the audio. If you select Mono delivery, WaxOff does not upmix the file. In WaxOff, a file that has podcast metadata also shows a tag badge next to the filename. Refer to <a href="#waxoff-metadata">WaxOff Episode Metadata</a>.</p>
 
     <p>An advisory banner shows above the list when two or more files are in the WaxOn queue and Phase Rotation is on. If you recorded the files at the same time in the same room, apply phase rotation once at the mix bus instead of once for each track. Refer to <a href="theory.html#phase-rotation">Phase Rotation</a> in the Theory of Operation.</p>
 
@@ -683,6 +683,11 @@
           <td>This setting applies in Mono mode only. It selects the channel that WaxOn extracts. If the source is already mono, WaxOn ignores this setting and writes a note to the console. Use Left for a standard single-mic recording on channel 1. The control is not available when Channels is Stereo or Split L/R.</td>
         </tr>
         <tr>
+          <td>Output Channels</td>
+          <td>Follow Settings · Stereo · Mono — Left · Mono — Right · default Follow Settings</td>
+          <td>This setting is for one file. It is in the menu that opens when you right-click a file in the list. Refer to <a href="#waxon-file-channels">Channels for One File</a>.</td>
+        </tr>
+        <tr>
           <td>High Pass</td>
           <td>On · Off · default On</td>
           <td>On applies an 80 Hz high-pass filter. The filter removes rumble, handling noise, and proximity-effect bass. It does not thin the voice. Off moves the cutoff to 20 Hz, which is a DC floor only. WaxOn always removes the DC offset.</td>
@@ -742,6 +747,18 @@
 
     <h3>Leveling strength</h3>
     <p>A low setting uses longer analysis frames and a smaller maximum gain of approximately +6 dB. The result is smoother and more conservative. A high setting uses shorter frames and a larger maximum gain of approximately +15.6 dB. The result is faster and more aggressive. Listen to the output before you edit it.</p>
+
+    <h3 id="waxon-file-channels">Channels for One File</h3>
+    <p>The WaxOn settings apply to all the files in the list. The channels are the exception: a file can have its own choice. Thus one batch can contain stereo room recordings and mono voice tracks.</p>
+    <p>Right-click the file and open <strong>Output Channels</strong>:</p>
+    <ul>
+      <li><strong>Follow Settings</strong> — the file uses Channels and Source Channel from the Settings panel. This is the default for each file that you add</li>
+      <li><strong>Stereo</strong> — WaxOn writes one stereo file. A mono source becomes dual mono</li>
+      <li><strong>Mono — Left</strong> or <strong>Mono — Right</strong> — WaxOn writes one mono file from the channel that you select. It does not mix the two channels. A mono source has only one channel, so the two choices give the same result. WaxOn downmixes a source with more than two channels</li>
+    </ul>
+    <p>If you right-click a file in a selection, the choice applies to all the selected files. A file with its own choice shows a badge next to its name.</p>
+    <p>Split L/R is a setting for the batch, not for one file. When Channels is Split L/R, a file with its own choice is not split: WaxOn writes one file for it.</p>
+    <p>You cannot change the choice during a batch or after the file is processed. A preset does not include it, and a preset does not change it. The app does not save it. If you remove a file and add it again, or restart the app, the file follows the settings.</p>
   </section>
 
   <section id="waxon-pipeline">
@@ -791,7 +808,7 @@
     <h3>Individual Files</h3>
     <pre><code>{original-name}-{rate}waxon.wav</code></pre>
     <p>Examples: <code>episode-01-44kwaxon.wav</code> &nbsp; <code>guest-48kwaxon.wav</code></p>
-    <p>Split L/R writes two files for each source. WaxOn puts <code>L</code> or <code>R</code> before the type suffix, for example <code>interview-L-44kwaxon.wav</code> and <code>interview-R-44kwaxon.wav</code>. The playback row shows <strong>SOURCE</strong>, <strong>L</strong> and <strong>R</strong> tags above the waveform. Refer to <a href="#source-output">Source and Output</a>.</p>
+    <p>Split L/R writes two files for each source that follows the settings. WaxOn puts <code>L</code> or <code>R</code> before the type suffix, for example <code>interview-L-44kwaxon.wav</code> and <code>interview-R-44kwaxon.wav</code>. The playback row shows <strong>SOURCE</strong>, <strong>L</strong> and <strong>R</strong> tags above the waveform. Refer to <a href="#source-output">Source and Output</a>.</p>
     <p>Two files in the same batch can produce the same output name. WaxOn then adds a short hash tag before the type suffix, for example <code>episode-a1b2c3-44kwaxon.wav</code>. Thus one file does not overwrite the other. Names that differ only in capital letters, such as <code>Interview</code> and <code>interview</code>, count as the same name.</p>
     <p>A file with a name that already agrees with this pattern shows an <strong>Already Processed?</strong> confirmation when you add it. If you process a prep WAV file again, the audio quality can decrease.</p>
 
