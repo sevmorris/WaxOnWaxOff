@@ -4,8 +4,12 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.25.0] — 2026-12-19
+
+Each file in WaxOn's list can now have its own mono or stereo output, so one batch can hold a stereo room recording and mono voice tracks.
+
 **Added**
-- **Mono or stereo for each file in WaxOn.** Right-click a file and open **Output Channels** to choose Stereo, Mono — Left or Mono — Right, or **Follow Settings** to go back to the Channels setting, which is what every new file does. It works as ClipHack's does: the choice applies to every selected file, and a file with one shows a badge beside its name. Such a file is written once even when Channels is Split L/R. The choice stays with the file in the list. It is not saved, and no preset holds or changes it. It can't be changed during a batch or once the file is processed.
+- **Mono or stereo for each file in WaxOn.** Right-click a file and open **Output Channels** to choose Stereo, Mono — Left or Mono — Right. **Follow Settings** goes back to the Channels setting, which is what every new file uses. The choice applies to every selected file, as in ClipHack, and a file with its own choice shows a badge beside its name. Such a file is written once, even when Channels is Split L/R. The choice stays with the file in the list: it is not saved, and no preset holds or changes it. It can't be changed during a batch or once the file is processed.
 
 **Fixed**
 - The free disk space WaxOn asks for before a batch counts a mono source written in stereo at two channels. It counted one, half of what such a file needs.
