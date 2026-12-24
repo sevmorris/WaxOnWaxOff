@@ -7,7 +7,7 @@ private let logger = Logger(subsystem: "io.github.sevmorris.WaxOnWaxOff", catego
 
 @Observable
 @MainActor
-final class DeliveryViewModel {
+final class DeliveryViewModel: BatchWork {
     let fileQueue = FileQueueCoordinator()
     var settings: WaxOffSettings {
         didSet { settings.save(to: defaults) }
@@ -149,6 +149,14 @@ final class DeliveryViewModel {
         switch toolbarState {
         case .idle, .verifying: return true
         case .delivering, .restarting: return false
+        }
+    }
+
+    /// Not in the verification tail, where every file is already on disk.
+    var isWritingFiles: Bool {
+        switch toolbarState {
+        case .idle, .verifying: return false
+        case .delivering, .restarting: return true
         }
     }
 

@@ -7,7 +7,7 @@ private let logger = Logger(subsystem: "io.github.sevmorris.WaxOnWaxOff", catego
 
 @Observable
 @MainActor
-final class ContentViewModel {
+final class ContentViewModel: BatchWork {
     let fileQueue = FileQueueCoordinator()
     var settings: WaxOnSettings {
         didSet {
@@ -78,6 +78,8 @@ final class ContentViewModel {
     /// no verification tail, so unlike WaxOff's version of this there is no
     /// window where a batch is outstanding but editing is harmless.
     var canEditFileList: Bool { !isProcessing }
+
+    var isWritingFiles: Bool { isProcessing }
 
     // nonisolated: with SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor the implicit
     // deinit would be MainActor-isolated, and macOS 15's isolated-deinit runtime

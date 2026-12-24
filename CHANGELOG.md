@@ -5,6 +5,8 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 ## [Unreleased]
 
 **Fixed**
+- **Quitting or closing the window during a batch asks first.** Quitting stopped the batch without a word. Closing the window left it running where nothing could cancel it, and a file that failed was never reported. The app now asks whether to stop processing or keep going. During WaxOff's verification, when every file is already saved, quitting and closing still go ahead at once.
+- **Quitting never leaves part of a file behind.** When the output folder is on another drive, quitting while a finished file was being copied there could leave a hidden, incomplete copy in the folder. The app now finishes that copy first, for up to 30 seconds.
 - **Saving to another drive is no longer refused with "0 MB free".** The figure macOS gives for free space can be 0 on a volume other than the startup disk, however much is free, and both WaxOn and WaxOff then refused the batch. When it is 0, the app goes by the plain free-space figure.
 - **WaxOff delivers a file whose tags are not UTF-8**, such as an accented title written in Latin-1 by older software. It failed with "ffmpeg produced no stderr", because one such byte in FFmpeg's log discarded the whole log, and the loudness reading with it.
 - **Stopping WaxOff's verification clears its progress.** The toolbar could go on showing "Verifying delivered files…" after the stop.

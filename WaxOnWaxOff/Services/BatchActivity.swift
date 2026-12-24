@@ -19,3 +19,24 @@ enum BatchActivity {
         }
     }
 }
+
+/// A batch that quitting the app would interrupt: each mode's view model.
+@MainActor
+protocol BatchWork: AnyObject {
+    /// Whether stopping now leaves files unwritten. False in WaxOff's
+    /// verification tail, when every file is already on disk.
+    var isWritingFiles: Bool { get }
+    func cancelProcessing()
+}
+
+extension BatchActivity {
+    /// Whether any batch still has files to write. This is what quitting asks
+    /// about; `isRunning`, which an update waits for, also covers verification.
+    static var isWritingFiles: Bool { work.contains(where: \.isWritingFiles) }
+
+    static func cancelAll() {
+        for batch in work { batch.cancelProcessing() }
+    }
+
+    private static var work: [any BatchWork] { running.allObjects.compactMap { $0 as? any BatchWork } }
+}
