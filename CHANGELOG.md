@@ -776,3 +776,4 @@ Documentation and interface text only. No audio processing changed and no app be
 ## [2.0.0] — 2026-05-27
 
 - v2 UI: rotary knobs, unified toggles, WaxOn/WaxOff mode split
+trial
