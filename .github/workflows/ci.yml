@@ -8,6 +8,8 @@ on:
   # reviewable while never having been built — #50 reached ready-for-review
   # with zero runs against its head SHA.
   pull_request:
+  # By hand, to run every test whatever has passed before.
+  workflow_dispatch:
 
 # A new push to a pull request cancels the run for the commit before it, which
 # nobody would read. Every other run has a group of its own, by run_id, so each
@@ -18,6 +20,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether the Mac tests have anything new to test; scripts/ci-changes.sh says how
+  # it decides and why. GitHub runs five macOS jobs at a time for the whole
+  # account, so a leg that repeats a pass holds up one that would not. It also
+  # cancels the leftover run of a pull request that has just been merged, which is
+  # what actions: write is for.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    outputs:
+      key: ${{ steps.decide.outputs.key }}
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for an earlier pass of the same app code
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-changes.sh decide
+
   lint-shell:
     # Ubuntu rather than macOS: shellcheck ships on the runner image, and this
     # job needs no Xcode, so it finishes long before the build does.
@@ -41,6 +66,9 @@ jobs:
         run: zsh -n release.sh
 
   build-and-test:
+    needs: changes
+    # Anything but a clear no runs them, `changes` failing included.
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     # macos-15 carries Xcode 26.x. macos-14 tops out at Xcode 15.4, which can
     # neither open this pbxproj (objectVersion 77) nor supply the Swift 6.2 the
     # project requires — see the pin below for the real floor.
@@ -88,3 +116,22 @@ jobs:
             -configuration Debug \
             -destination 'platform=macOS,arch=arm64' \
             test
+
+  # Records that this app code passed on every Mac above, for scripts/ci-changes.sh
+  # to find. It runs only after all of them succeeded, so code that failed, was
+  # cut off or never got a runner leaves nothing. 30 days, so the same code is
+  # tested again on newer runner images now and then.
+  tests-passed:
+    needs: [changes, build-and-test]
+    if: needs.build-and-test.result == 'success' && needs.changes.outputs.key != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write the record
+        run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > passed.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tests-passed-${{ needs.changes.outputs.key }}
+          path: passed.txt
+          retention-days: 30
+          overwrite: true
