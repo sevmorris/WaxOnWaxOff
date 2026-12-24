@@ -980,7 +980,7 @@
       </li>
     </ol>
 
-    <p>While processing with no file selected, the waveform panel shows live phase labels: <em>Analyzing loudness… → Normalizing… → Encoding MP3…</em> Selecting a file shows its waveform and stats instead.</p>
+    <p>During processing, the row of each file shows its current stage: <em>Analyzing loudness… → Normalizing… → Encoding MP3…</em> The last stage shows only if Output is MP3 or Both.</p>
 
     <h3>Why Two Passes?</h3>
     <p>EBU R128 computes integrated loudness from the full duration of the file. The measurement is gated. Thus WaxOff cannot know the correct gain until it reads every sample. Two passes are necessary for accurate normalization. WaxOff does both passes automatically. Drop the file and click Process.</p>

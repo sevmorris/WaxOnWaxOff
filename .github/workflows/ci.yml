@@ -52,11 +52,11 @@ jobs:
     #
     # xcode-27 because releases are built with Xcode 27 on the owner's Mac, and
     # the 26.3 legs never compile what ships: the macOS 27 SDK and Swift 6.4.
-    # Its image is macOS 27, the OS users move to next. GitHub calls it a public
-    # preview, with no uptime promise.
+    # Its image is macOS 27, the OS users move to next. Keep the pin at the Xcode
+    # release.sh uses, and check that the image still carries it.
     #
-    # macos-15 is the oldest image left: GitHub retires macos-14 on 2026-11-02,
-    # which ended the job that ran the bundled FFmpeg at the deployment target.
+    # macos-15 is the oldest image left, and the deployment target: GitHub
+    # retired macos-14 on 2026-11-02.
     strategy:
       fail-fast: false
       matrix:
@@ -66,7 +66,7 @@ jobs:
           - os: macos-26
             xcode: '26.3'
           - os: xcode-27
-            xcode: '27.0'
+            xcode: '27.3'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
