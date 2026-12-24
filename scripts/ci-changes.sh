@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Shared verbatim across the sibling app repos (DoublEnder, WaxOnWaxOff,
-# ClipHack, FilmStrip, KeyVault, PasswordGen, Dipstick, Transcoder), and kept
-# the same in DoublEnderMonitor. Keep the copies byte-identical:
+# Shared verbatim across the sibling app repos (DoublEnder and WaxOnWaxOff, the
+# two whose CI runs on every push). Keep the copies byte-identical:
 # scripts/check-shared.sh compares them and a release preflight fails when they
 # drift.
 #
 # Decides whether CI's Mac tests have anything new to test. GitHub runs at most
 # five macOS jobs at a time for the whole account, and in the week to 2026-12-24
-# 58% of the jobs in these repos tested no new app code: a merge tested files its
+# 58% of the apps' jobs tested no new app code: a merge tested files its
 # pull request had just passed with, a release tested its version bump, and
 # notes and docs were tested like code. The queue reached a whole night.
 #
