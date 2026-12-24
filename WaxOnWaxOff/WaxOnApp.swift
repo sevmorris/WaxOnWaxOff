@@ -61,6 +61,7 @@ extension UserDefaults {
 }
 
 struct WaxOnWaxOffApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appState = AppState()
     @Environment(\.openWindow) private var openWindow
     /// Published by whichever mode is on screen. Nil before a mode is chosen,
@@ -77,15 +78,15 @@ struct WaxOnWaxOffApp: App {
         let appTemp = FileManager.waxonTempDirectory
         try? FileManager.default.removeItem(at: appTemp)
 
-        // On clean exit (Quit / Cmd+Q), remove the PID-scoped directory.
-        // Force-quits and crashes leave it behind; macOS reclaims
-        // NSTemporaryDirectory contents periodically.
+        // On clean exit (Quit / Cmd+Q), stop what is running and remove the
+        // PID-scoped directory. Force-quits and crashes leave it behind; macOS
+        // reclaims NSTemporaryDirectory contents periodically.
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification,
             object: nil,
             queue: nil
         ) { _ in
-            try? FileManager.default.removeItem(at: FileManager.waxonTempDirectory)
+            MainActor.assumeIsolated { StopProcessing.cleanUpForQuit() }
         }
 
         Task { await checkForUpdates(silent: true) }

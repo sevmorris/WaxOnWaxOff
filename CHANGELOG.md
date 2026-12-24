@@ -4,10 +4,21 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.26.0] — 2026-12-24
+
+Quitting or closing the window in the middle of a batch now asks first, and saving to another drive works when macOS misreports its free space.
+
 **Fixed**
+- **Quitting or closing the window during a batch asks first.** Quitting stopped the batch without a word. Closing the window left it running where nothing could cancel it, and a file that failed was never reported. The app now asks whether to stop processing or keep going. During WaxOff's verification, when every file is already saved, quitting and closing still go ahead at once.
+- **Quitting never leaves part of a file behind.** When the output folder is on another drive, quitting while a finished file was being copied there could leave a hidden, incomplete copy in the folder. The app now finishes that copy first, for up to 30 seconds.
 - **Saving to another drive is no longer refused with "0 MB free".** The figure macOS gives for free space can be 0 on a volume other than the startup disk, however much is free, and both WaxOn and WaxOff then refused the batch. When it is 0, the app goes by the plain free-space figure.
 - **WaxOff delivers a file whose tags are not UTF-8**, such as an accented title written in Latin-1 by older software. It failed with "ffmpeg produced no stderr", because one such byte in FFmpeg's log discarded the whole log, and the loudness reading with it.
 - **Stopping WaxOff's verification clears its progress.** The toolbar could go on showing "Verifying delivered files…" after the stop.
+- **An app kept on another drive can update itself.** The updater read its free space as 0 there and said there wasn't enough disk space to install the new version. It goes by the plain free-space figure when macOS gives 0 for the other one.
+
+**Documentation**
+- The manual says what happens when you quit or close the window during a batch, and where each file's processing stage shows.
+- The theory page cites AES77-2023, the current Audio Engineering Society recommendation. The link to the guideline it replaces had stopped working.
 
 ## [2.25.0] — 2026-12-19
 

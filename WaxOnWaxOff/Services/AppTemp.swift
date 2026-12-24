@@ -28,7 +28,14 @@ extension FileManager {
     /// A file already at `destination` is overwritten, but only in that final step:
     /// it is swapped out by `replaceItemAt` rather than removed ahead of the move, so
     /// a transfer that fails leaves it exactly as it was instead of leaving nothing.
-    nonisolated static func moveAtomically(at source: URL, to destination: URL) throws {
+    ///
+    /// Runs through `gate`, so quitting the app waits for a copy under way
+    /// rather than leaving part of it behind.
+    nonisolated static func moveAtomically(at source: URL, to destination: URL, gate: MoveGate = .shared) throws {
+        try gate.run { try move(source, to: destination) }
+    }
+
+    private nonisolated static func move(_ source: URL, to destination: URL) throws {
         let dstDir = destination.deletingLastPathComponent()
         let srcVol = try? source.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier
         let dstVol = try? dstDir.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct RootContentView: View {
@@ -17,9 +16,20 @@ struct RootContentView: View {
                 WaxOffMainView(viewModel: waxOffVM, playback: playback)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            waxOnVM.cancelProcessing()
-            waxOffVM.cancelProcessing()
+        // Closing the window used to leave the batch running with nothing on
+        // screen to cancel it, or to say that a file had failed. SwiftUI asks
+        // this on a quit too, so the words have to suit both.
+        .dismissalConfirmationDialog(
+            StopProcessing.title,
+            shouldPresent: waxOnVM.isWritingFiles || waxOffVM.isWritingFiles
+        ) {
+            Button(StopProcessing.stop, role: .destructive) {
+                waxOnVM.cancelProcessing()
+                waxOffVM.cancelProcessing()
+            }
+            Button(StopProcessing.keep, role: .cancel) {}
+        } message: {
+            Text(StopProcessing.message)
         }
     }
 }

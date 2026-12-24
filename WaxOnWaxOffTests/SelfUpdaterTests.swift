@@ -414,6 +414,18 @@ final class SelfUpdaterTests: XCTestCase {
         assertNothingIsLeft(fixture)
     }
 
+    /// An app kept on another drive reads 0 for the important-usage figure,
+    /// which refused every update to it as out of space.
+    func testAZeroFreeSpaceFigureFallsBackToThePlainOne() {
+        XCTAssertEqual(SelfUpdater.freeBytes(importantUsage: 0, plain: 300), 300)
+        XCTAssertEqual(SelfUpdater.freeBytes(importantUsage: nil, plain: 300), 300)
+        // Otherwise the first figure wins, since it counts purgeable space.
+        XCTAssertEqual(SelfUpdater.freeBytes(importantUsage: 500, plain: 300), 500)
+        // Full stays full, and unknown stays unknown.
+        XCTAssertEqual(SelfUpdater.freeBytes(importantUsage: 0, plain: 0), 0)
+        XCTAssertNil(SelfUpdater.freeBytes(importantUsage: nil, plain: nil))
+    }
+
     func testStagesIntoTheFolderTheCallerNames() throws {
         let fixture = try makeFixture()
         let staged = try stage(fixture).get()
