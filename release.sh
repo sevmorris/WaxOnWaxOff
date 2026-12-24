@@ -39,7 +39,8 @@ if [[ ${#ARGS[@]} -ne 1 ]]; then
     echo "Usage: $0 <version> [--allow-red-ci] [--generated-notes] [--skip-tests]"
     echo "  e.g. $0 1.2.0"
     echo ""
-    echo "  --allow-red-ci     Release even when CI is not green for HEAD."
+    echo "  --allow-red-ci     Release even when CI has failed for HEAD. An unfinished"
+    echo "                     CI run never stops a release, with or without this."
     echo "  --generated-notes  Release without a curated release-notes file,"
     echo "                     generating notes from commit subjects instead."
     echo "  --skip-tests       Skip the test suite (not recommended; use only when"
@@ -355,18 +356,26 @@ else
 fi
 
 # ── CI gate ───────────────────────────────────────────────────────────────────
-# Refuse to cut a release from a commit CI has not proven green. This sits at the
-# end of preflight deliberately: everything below mutates or costs real time —
-# project.pbxproj is rewritten, the Xcode caches are cleared, a clean Release
-# build runs, the DMG is notarized, and the branch and tag are pushed. A red CI
-# should cost the operator one API call, not a notarization round-trip.
+# Refuse to cut a release from a commit CI has already failed, and never wait for
+# CI: a run with no result yet gets a warning, and the release carries on. That is
+# the owner's decision, for ClipHack on 2026-12-23 and for every app the next day.
+# Until then an unfinished run stopped the release too, and runs were spending 45
+# to 75 minutes, or a whole night, in GitHub's queue. The test suite below still
+# runs on this Mac before anything is built. What it gives up is the macOS
+# versions this Mac does not have, which only CI covers; a failure there now shows
+# up after the release, so look at the run then. Don't put the wait back in.
+#
+# This sits at the end of preflight deliberately: everything below mutates or
+# costs real time — the test suite runs, the version is bumped and committed, a
+# clean Release build runs, the app and the DMG are notarized, and the branch and
+# tag are pushed. A red CI should cost the operator an API call or two, not a
+# notarization round-trip.
 #
 # HEAD is the right SHA to check. The working-tree-clean assertion above
-# guarantees HEAD fully describes what will be built, and the "Bump version" and
-# "docs: update download link" commits this script makes later do not exist yet —
-# so no run can exist for them. This gate proves the code CI tested is green; it
-# cannot vouch for those two release-mechanics commits, which reach CI only when
-# the push below triggers a fresh run.
+# guarantees HEAD fully describes what will be built, and the commits this script
+# makes later (the version bump, and any docs rewrite) do not exist yet — so no
+# run can exist for them. They reach CI only when the push below triggers a fresh
+# run.
 #
 # The filter is on the workflow's path, not its name: `name:` is a field inside
 # ci.yml that can be edited without anyone thinking about this gate. It is also
@@ -375,29 +384,61 @@ fi
 #
 # Multiple CI runs can exist for one SHA (a pull_request run and a push run, for
 # instance). The most recent by created_at wins.
+#
+# The same block in every sibling release.sh with a CI workflow, apart from the
+# name of the repository variable. Change them together.
 RELEASE_SHA=$(git rev-parse HEAD)
 step "Verifying CI for $RELEASE_SHA"
 
 # `gh` itself is already proven present by the tool loop above; authentication is not.
-CI_STATUS=""; CI_CONCLUSION=""; CI_URL=""; CI_PROBLEM=""; CI_RUN=""
+CI_STATUS=""; CI_CONCLUSION=""; CI_URL=""; CI_PROBLEM=""; CI_PENDING=""; CI_RUN=""
 if ! gh auth status &>/dev/null; then
     CI_PROBLEM="gh is not authenticated (run 'gh auth login')"
 elif ! CI_RUN=$(gh api "repos/${REPO}/actions/runs?head_sha=${RELEASE_SHA}&per_page=100" \
         --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml")]
               | sort_by(.created_at) | last | select(. != null)
-              | "\(.status)\t\(.conclusion)\t\(.html_url)"' 2>/dev/null); then
+              | "\(.status)\t\(.conclusion)\t\(.html_url)\t\(.id)"' 2>/dev/null); then
     CI_PROBLEM="could not query GitHub Actions — check network access and repository permissions"
 elif [[ -z "$CI_RUN" ]]; then
-    CI_PROBLEM="no CI run exists for this commit (has it been pushed to GitHub?)"
+    CI_PENDING="no CI run exists for this commit yet"
 else
-    CI_STATUS="${CI_RUN%%$'\t'*}"
-    CI_REST="${CI_RUN#*$'\t'}"
-    CI_CONCLUSION="${CI_REST%%$'\t'*}"
-    CI_URL="${CI_REST#*$'\t'}"
-    if [[ "$CI_STATUS" != "completed" ]]; then
-        CI_PROBLEM="CI has not finished — status '${CI_STATUS}', no conclusion yet"
-    elif [[ "$CI_CONCLUSION" != "success" ]]; then
-        CI_PROBLEM="CI concluded '${CI_CONCLUSION}'"
+    IFS=$'\t' read -r CI_STATUS CI_CONCLUSION CI_URL CI_RUN_ID <<<"$CI_RUN"
+    if [[ "$CI_STATUS" != "completed" || "$CI_CONCLUSION" != "success" ]]; then
+        # The run's own word is not enough. It has no conclusion until its last
+        # job ends, so one macOS can have failed while another still waits for a
+        # runner, and a cancelled run says only that. Nor does "failure" mean a
+        # test failed: when GitHub has no Mac to give a job, it cancels the job
+        # and concludes the run a failure. ClipHack's five runs around its 1.41.0
+        # all ended that way on 2026-12-24, with every job that ran green. The
+        # jobs tell these apart. One that never got a runner is cancelled with no
+        # runner and no steps; one cut off part-way has both, and still counts as
+        # a failure when the run says so.
+        if ! CI_JOBS=$(gh api "repos/${REPO}/actions/runs/${CI_RUN_ID}/jobs?per_page=100" \
+                --jq 'def names: map(.name) | join(", ");
+                      def no_runner: .conclusion == "cancelled"
+                          and (.runner_id // 0) == 0 and (.steps // [] | length) == 0;
+                      .jobs
+                      | map(select(.conclusion == "failure" or .conclusion == "timed_out")) as $failed
+                      | map(select(no_runner)) as $waiting
+                      | map(select((no_runner or .conclusion == "success" or .conclusion == "skipped") | not)) as $other
+                      | if ($failed | length) > 0 then "failed\t\($failed | names)"
+                        elif ($waiting | length) > 0 and ($other | length) == 0 then "no-runner\t\($waiting | names)"
+                        else "none\t-" end' 2>/dev/null); then
+            CI_PROBLEM="could not query GitHub Actions — check network access and repository permissions"
+        else
+            IFS=$'\t' read -r CI_VERDICT CI_JOB_NAMES <<<"$CI_JOBS"
+            if [[ "$CI_VERDICT" == "failed" ]]; then
+                CI_PROBLEM="a CI job failed: ${CI_JOB_NAMES}"
+            elif [[ "$CI_STATUS" != "completed" ]]; then
+                CI_PENDING="CI has not finished — status '${CI_STATUS}', nothing failed so far"
+            elif [[ "$CI_CONCLUSION" == "cancelled" ]]; then
+                CI_PENDING="the CI run was cancelled, with nothing failed"
+            elif [[ "$CI_CONCLUSION" == "failure" && "$CI_VERDICT" == "no-runner" ]]; then
+                CI_PENDING="GitHub had no runner for ${CI_JOB_NAMES}, and nothing that ran failed"
+            else
+                CI_PROBLEM="CI concluded '${CI_CONCLUSION}'"
+            fi
+        fi
     fi
 fi
 
@@ -413,15 +454,19 @@ if [[ -n "$CI_PROBLEM" ]]; then
         [[ -n "$CI_URL" ]] && echo "      run:     $CI_URL" >&2
         fail "$CI_PROBLEM — refusing to release $TAG; re-run with --allow-red-ci to override"
     fi
+elif [[ -n "$CI_PENDING" ]]; then
+    warn "$CI_PENDING; releasing without waiting for it"
+    [[ -n "$CI_URL" ]] && warn "$CI_URL"
+    ok "CI has not failed for $RELEASE_SHA"
 else
     ok "CI green for $RELEASE_SHA"
     ok "$CI_URL"
 fi
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
-# CI proves the commit green on Xcode 26.3 and on the xcode-27 runner. This runs
-# the suite with the Xcode on this Mac, the one that builds the release, which
-# CI cannot vouch for. FilmStrip's step, with its escape hatch.
+# The one test run every release is sure to have had, since the gate above does
+# not wait for CI. It is also the one with the Xcode that builds the release.
+# FilmStrip's step, with its escape hatch.
 #
 # The integration tests exec the bundled FFmpeg, so its fetch moved up here from
 # after the version bump. Both stay ahead of the bump, like every gate above: a
