@@ -365,6 +365,9 @@ fi
 # versions this Mac does not have, which only CI covers; a failure there now shows
 # up after the release, so look at the run then. Don't put the wait back in.
 #
+# Often there is no run at all: from 2026-12-24 only DoublEnder and WaxOn/WaxOff
+# start CI on every push, and the other apps' ci.yml is started by hand.
+#
 # This sits at the end of preflight deliberately: everything below mutates or
 # costs real time — the test suite runs, the version is bumped and committed, a
 # clean Release build runs, the app and the DMG are notarized, and the branch and
@@ -400,7 +403,7 @@ elif ! CI_RUN=$(gh api "repos/${REPO}/actions/runs?head_sha=${RELEASE_SHA}&per_p
               | "\(.status)\t\(.conclusion)\t\(.html_url)\t\(.id)"' 2>/dev/null); then
     CI_PROBLEM="could not query GitHub Actions — check network access and repository permissions"
 elif [[ -z "$CI_RUN" ]]; then
-    CI_PENDING="no CI run exists for this commit yet"
+    CI_PENDING="no CI run exists for this commit"
 else
     IFS=$'\t' read -r CI_STATUS CI_CONCLUSION CI_URL CI_RUN_ID <<<"$CI_RUN"
     if [[ "$CI_STATUS" != "completed" || "$CI_CONCLUSION" != "success" ]]; then
@@ -455,7 +458,7 @@ if [[ -n "$CI_PROBLEM" ]]; then
         fail "$CI_PROBLEM — refusing to release $TAG; re-run with --allow-red-ci to override"
     fi
 elif [[ -n "$CI_PENDING" ]]; then
-    warn "$CI_PENDING; releasing without waiting for it"
+    warn "$CI_PENDING; releasing without it"
     [[ -n "$CI_URL" ]] && warn "$CI_URL"
     ok "CI has not failed for $RELEASE_SHA"
 else
