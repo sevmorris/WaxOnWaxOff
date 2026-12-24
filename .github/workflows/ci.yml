@@ -109,6 +109,9 @@ jobs:
         run: ./scripts/fetch-ffmpeg.sh
 
       - name: Build and test
+        # ClipHack's cap: a wedged test host fails in minutes instead of
+        # burning the job budget. A healthy run takes about four.
+        timeout-minutes: 15
         run: |
           xcodebuild \
             -project WaxOnWaxOff.xcodeproj \
