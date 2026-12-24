@@ -57,6 +57,26 @@ final class DeliveryProcessorIntegrationTests: XCTestCase {
                        "WaxOff WAV output should sit within ±1 LU of the configured target")
     }
 
+    /// FFmpeg's log repeats the source's tags byte for byte, and the loudness
+    /// reading is in that same log. A tag that isn't UTF-8 used to empty the
+    /// whole log, so the file failed with "ffmpeg produced no stderr".
+    func testDeliversASourceWhoseTagsAreNotUTF8() async throws {
+        let tools = try XCTUnwrap(tools)
+        let input = try IntegrationFFmpeg.makeLatin1TitledWAV(
+            ffmpeg: tools.ffmpeg, directory: workDir, name: "latin1.wav")
+
+        var settings = WaxOffSettings()
+        settings.outputMode = .wav
+        settings.outputDirectoryPath = workDir.path
+
+        let result = try await DeliveryProcessor().run(
+            inputs: [DeliveryJobInput(id: UUID(), url: input)],
+            settings: settings
+        )
+        XCTAssertEqual(result.failures.map(\.message), [])
+        XCTAssertEqual(result.successes.count, 1)
+    }
+
     /// "Both" output produces a WAV and an MP3 derived from it. Verifies both
     /// files exist and that the WAV side still hits target — the MP3 path
     /// re-runs the input through its own pre-encode limiter, so a regression

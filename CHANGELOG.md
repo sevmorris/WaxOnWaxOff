@@ -4,6 +4,11 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Fixed**
+- **Saving to another drive is no longer refused with "0 MB free".** The figure macOS gives for free space can be 0 on a volume other than the startup disk, however much is free, and both WaxOn and WaxOff then refused the batch. When it is 0, the app goes by the plain free-space figure.
+- **WaxOff delivers a file whose tags are not UTF-8**, such as an accented title written in Latin-1 by older software. It failed with "ffmpeg produced no stderr", because one such byte in FFmpeg's log discarded the whole log, and the loudness reading with it.
+- **Stopping WaxOff's verification clears its progress.** The toolbar could go on showing "Verifying delivered files…" after the stop.
+
 ## [2.25.0] — 2026-12-19
 
 Each file in WaxOn's list can now have its own mono or stereo output, so one batch can hold a stereo room recording and mono voice tracks.
