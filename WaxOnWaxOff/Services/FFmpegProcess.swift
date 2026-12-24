@@ -137,7 +137,10 @@ enum FFmpegProcess {
                         ))
                         return
                     }
-                    let msg = String(data: box.value, encoding: .utf8) ?? ""
+                    // Lossy on purpose. FFmpeg's log repeats a file's tags byte for
+                    // byte, and a strict decode of one Latin-1 "é" gives nil, which
+                    // threw away the whole log with it.
+                    let msg = String(decoding: box.value, as: UTF8.self)
                     continuation.resume(returning: (proc.terminationStatus, msg))
                 }
 

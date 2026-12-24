@@ -44,6 +44,25 @@ enum IntegrationFFmpeg {
         return out
     }
 
+    /// A sine WAV titled "Café" in Latin-1, as older recorders and taggers write
+    /// it: its é is the single byte 0xE9, which is not valid UTF-8. FFmpeg
+    /// takes its arguments as UTF-8, so the byte is patched in afterwards.
+    static func makeLatin1TitledWAV(ffmpeg: String, directory: URL, name: String) throws -> URL {
+        let out = directory.appendingPathComponent(name)
+        try run(ffmpeg: ffmpeg, args: [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+            "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le",
+            "-metadata", "title=Caf#",
+            out.path
+        ])
+        var data = try Data(contentsOf: out)
+        let title = try XCTUnwrap(data.range(of: Data("Caf#".utf8)), "the WAV must carry its title")
+        data[title.upperBound - 1] = 0xE9
+        try data.write(to: out)
+        return out
+    }
+
     static func run(ffmpeg: String, args: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffmpeg)

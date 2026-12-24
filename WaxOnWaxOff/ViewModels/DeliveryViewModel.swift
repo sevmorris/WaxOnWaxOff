@@ -445,12 +445,17 @@ final class DeliveryViewModel {
                     },
                     onDeliveryComplete: { [weak self] in
                         Task { @MainActor [weak self] in
-                            self?.isVerifying = true
+                            // Only while this batch is the current one, as below.
+                            guard let self, self.currentBatch == batchID else { return }
+                            self.isVerifying = true
                         }
                     },
                     onVerificationProgress: { [weak self] completed in
                         Task { @MainActor [weak self] in
-                            self?.verificationsCompleted = completed
+                            // A stop does not interrupt a re-measurement that is
+                            // under way, so it still reports here afterwards.
+                            guard let self, self.currentBatch == batchID else { return }
+                            self.verificationsCompleted = completed
                         }
                     },
                     onLog: { [weak self] message, level in

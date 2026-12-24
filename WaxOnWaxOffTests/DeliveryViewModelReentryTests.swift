@@ -166,6 +166,28 @@ final class DeliveryViewModelRestartWindowTests: XCTestCase {
                        "cancelling the new batch must leave no ffmpeg running")
     }
 
+    /// Stopping during the tail must leave no readout behind. A re-measurement
+    /// already under way finishes anyway and reports its progress, which used
+    /// to land after the stop and leave the toolbar counting while idle. The
+    /// files are long so that some are still being measured at the stop.
+    func testStoppingVerificationClearsItsReadout() async throws {
+        let vm = try makeViewModel(named: ["a", "b", "c"], durationSeconds: 60)
+        vm.settings.outputMode = .both
+
+        vm.process()
+        let batch = try XCTUnwrap(vm.processingTask)
+        try await waitForVerificationTail(vm)
+
+        vm.cancelProcessing()
+        _ = await batch.value
+        // The callbacks hop to the main actor in tasks of their own.
+        try await Task.sleep(nanoseconds: 500_000_000)
+
+        XCTAssertNil(vm.verificationsCompleted, "a stopped batch must not go on reporting progress")
+        XCTAssertFalse(vm.isVerifying)
+        XCTAssertEqual(vm.toolbarState, .idle)
+    }
+
     // MARK: - Fixtures
 
     /// A view model holding real, already-analysed inputs, so `process()` runs a
