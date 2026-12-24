@@ -384,8 +384,22 @@ nonisolated enum SelfUpdater {
     /// Free space on the volume holding `url`, as the system counts it for
     /// work the user asked for; nil when the volume does not say.
     static func freeSpace(at url: URL) -> Int64? {
-        (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage
+        guard let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey,
+                                                             .volumeAvailableCapacityKey]) else { return nil }
+        return freeBytes(importantUsage: values.volumeAvailableCapacityForImportantUsage,
+                         plain: values.volumeAvailableCapacity.map(Int64.init))
+    }
+
+    /// The free space to go by, from the two figures macOS gives for a volume.
+    ///
+    /// The important-usage figure is the better one where it exists, since it
+    /// counts what macOS would purge to make room. On volumes other than the
+    /// startup disk it can be 0 however much is free (seen on ExFAT, FAT32,
+    /// HFS+ and APFS disk images), so a 0 is not believed without the plain
+    /// figure. A volume that is really full has 0 for both.
+    static func freeBytes(importantUsage: Int64?, plain: Int64?) -> Int64? {
+        if let importantUsage, importantUsage > 0 { return importantUsage }
+        return plain ?? importantUsage
     }
 
     /// What `item` and everything in it takes up on disk.
