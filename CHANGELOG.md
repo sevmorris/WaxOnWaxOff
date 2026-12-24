@@ -4,6 +4,9 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+**Developer**
+- `release.sh` no longer waits for CI. It stops only when the commit's CI run has failed, or a job in an unfinished run has, and warns when CI has no result yet, or when GitHub had no runner for a job and marked the run as failed for it. It still runs the test suite itself before it builds.
+
 ## [2.26.0] — 2026-12-24
 
 Quitting or closing the window in the middle of a batch now asks first, and saving to another drive works when macOS misreports its free space.
