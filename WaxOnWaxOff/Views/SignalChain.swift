@@ -275,7 +275,7 @@ struct SignalChainSummaryCell: View {
                         Text(row.name)
                             .font(AppFont.sectionLabel)
                             .kerning(0.4)
-                            .foregroundStyle(Color.settingValue)
+                            .foregroundStyle(Color.brandAccent)
                             .frame(width: 32, alignment: .leading)
                         Text(row.detail)
                             .font(AppFont.value)
@@ -337,8 +337,7 @@ struct SignalChainKnobCell: View {
             VStack(spacing: 4) {
                 Text(valueLabel)
                     .font(AppFont.valueMono)
-                    // Grey when the stage is off, like the knob above it.
-                    .foregroundStyle(enabled ? AnyShapeStyle(Color.settingValue) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                 if !caption.isEmpty {
                     Text(caption)
                         .font(AppFont.value)

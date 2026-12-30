@@ -9,9 +9,9 @@ extension Color {
     /// Brand accent used across controls, highlights, and the waveform gradient.
     static let brandAccent = Color.accentColor
 
-    /// What a signal chain stage is set to: the lit ticks around a knob, the value under
-    /// it, and the format names on WaxOff's Output card. Not for the waveform, where blue
-    /// already means "quiet". Light and dark variants are in the asset.
+    /// What a knob is set to: the lit ticks around it, and nothing else. The value under
+    /// the knob stays grey. Not for the waveform, where blue already means "quiet". Light
+    /// and dark variants are in the asset.
     static let settingValue = Color("SettingBlue")
 
     /// Metering caution: peak ≥ −3 dBFS, noise floor > −50 dBFS, high-noise-floor badge.

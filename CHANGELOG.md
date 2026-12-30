@@ -5,7 +5,8 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 ## [Unreleased]
 
 **Changed**
-- **Blue in the signal chain bar shows what a stage is set to.** The lit ticks around each knob, the value under it and the format names on WaxOff's Output card are now blue, in both light and dark. Amber still means that a stage is on, and a knob whose stage is off stays grey.
+- **The lit ticks around each knob are blue**, in both light and dark, so the setting stands apart from the orange knob. Amber still means that a stage is on, and a knob whose stage is off stays grey.
+- **Loud Spots' knob is now called Threshold**, not Above Typical, which didn't say what it did. It works as before: a stretch more than that far over the typical speech level is turned down to that line. Help, the manual and the theory page use the new name.
 
 **Developer**
 - `release.sh` no longer waits for CI. It stops only when the commit's CI run has failed, or a job in an unfinished run has, and warns when CI has no result yet, or when GitHub had no runner for a job and marked the run as failed for it. It still runs the test suite itself before it builds.
