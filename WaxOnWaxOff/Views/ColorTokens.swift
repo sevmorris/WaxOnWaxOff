@@ -6,9 +6,10 @@ extension Color {
     /// Brand accent used across controls, highlights, and the waveform gradient.
     static let brandAccent = Color.accentColor
 
-    /// A value set on a knob: its lit ticks and the reading under it. Blue, so
-    /// it stands apart from the accent, which says a stage is on.
-    static let knobValue = Color("KnobBlue")
+    /// What a stage is set to: a knob's lit ticks and the reading under it, and
+    /// the format names on WaxOff's Output card. Blue, so it stands apart from
+    /// the accent, which says a stage is on.
+    static let settingValue = Color("SettingBlue")
 
     /// Metering caution: peak ≥ −3 dBFS, noise floor > −50 dBFS, high-noise-floor badge.
     static let meterWarning = Color.orange

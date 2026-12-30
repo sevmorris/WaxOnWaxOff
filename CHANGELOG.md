@@ -5,7 +5,7 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 ## [Unreleased]
 
 **Changed**
-- **Knob settings are blue.** The lit ticks around each knob and the value under it are now blue, which sets them apart from the amber that marks a stage as on.
+- **Settings in the signal chain are blue.** The lit ticks around each knob, the value under it, and the format names on WaxOff's Output card are now blue, which sets them apart from the amber that marks a stage as on.
 
 **Developer**
 - `release.sh` no longer waits for CI. It stops only when the commit's CI run has failed, or a job in an unfinished run has, and warns when CI has no result yet, or when GitHub had no runner for a job and marked the run as failed for it. It still runs the test suite itself before it builds.
