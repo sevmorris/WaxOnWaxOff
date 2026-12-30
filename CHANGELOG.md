@@ -4,6 +4,10 @@ All notable changes to WaxOn/WaxOff are documented here. Every version below has
 
 ## [Unreleased]
 
+## [2.26.1] — 2026-12-29
+
+A small change to the signal chain bar: easier-to-read knobs, and a clearer name for the one that sets Loud Spots.
+
 **Changed**
 - **The lit ticks around each knob are blue**, in both light and dark, so the setting stands apart from the orange knob. Amber still means that a stage is on, and a knob whose stage is off stays grey.
 - **Loud Spots' knob is now called Threshold**, not Above Typical, which didn't say what it did. It works as before: a stretch more than that far over the typical speech level is turned down to that line. Help, the manual and the theory page use the new name.
