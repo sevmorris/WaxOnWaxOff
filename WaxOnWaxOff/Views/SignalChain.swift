@@ -337,7 +337,8 @@ struct SignalChainKnobCell: View {
             VStack(spacing: 4) {
                 Text(valueLabel)
                     .font(AppFont.valueMono)
-                    .foregroundStyle(.secondary)
+                    // Grey when the stage is off, like the knob above it.
+                    .foregroundStyle(enabled ? AnyShapeStyle(Color.knobValue) : AnyShapeStyle(.secondary))
                 if !caption.isEmpty {
                     Text(caption)
                         .font(AppFont.value)
