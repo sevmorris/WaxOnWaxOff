@@ -708,10 +708,10 @@
         <tr>
           <td>Loud Spots</td>
           <td>Leveling choice</td>
-          <td>This is downward-only leveling. WaxOn finds the typical speech level of the file and decreases the level of each stretch that is louder than that by more than <strong>Above Typical</strong>, such as a laugh or a shout. It never increases the level, and it does not change the other parts of the file. Use it for a solo voice or an interview with a few loud moments. Refer to the <a href="theory.html#loud-spots">Theory of Operation</a>.</td>
+          <td>This is downward-only leveling. WaxOn finds the typical speech level of the file and decreases the level of each stretch that is louder than that by more than the <strong>Threshold</strong>, such as a laugh or a shout. It never increases the level, and it does not change the other parts of the file. Use it for a solo voice or an interview with a few loud moments. Refer to the <a href="theory.html#loud-spots">Theory of Operation</a>.</td>
         </tr>
         <tr>
-          <td>Above Typical</td>
+          <td>Threshold</td>
           <td>+2 to +8 LU · 1 LU steps · default +4</td>
           <td>This is how far above the typical level a stretch can go before Loud Spots decreases it to that line. A lower value changes more of the file. The control is not available when Leveling is Off.</td>
         </tr>
@@ -778,7 +778,7 @@
       <li>
         <div>
           <strong>Loud Spots <span class="tag">Optional</span></strong>
-          <span>This stage is downward-only leveling. WaxOn measures the short-term loudness of the file with the FFmpeg <code>ebur128</code> filter, every 100 ms over 3 s windows. The median of the speech is the typical level. Each stretch more than <strong>Above Typical</strong> over it is decreased to that line. The gain starts down about one second before the stretch and comes back about one second after it, and is smoothed. Silence between words keeps the gain of the speech around it, so the pauses do not pump. Nothing is turned up, and the rest of the file is not changed. Loud Spots and Dynamic Leveling are alternatives: you select one in the Leveling box. Refer to <a href="theory.html#loud-spots">Loud Spots</a> in the Theory of Operation.</span>
+          <span>This stage is downward-only leveling. WaxOn measures the short-term loudness of the file with the FFmpeg <code>ebur128</code> filter, every 100 ms over 3 s windows. The median of the speech is the typical level. Each stretch that is over it by more than the <strong>Threshold</strong> is decreased to that line. The gain starts down about one second before the stretch and comes back about one second after it, and is smoothed. Silence between words keeps the gain of the speech around it, so the pauses do not pump. Nothing is turned up, and the rest of the file is not changed. Loud Spots and Dynamic Leveling are alternatives: you select one in the Leveling box. Refer to <a href="theory.html#loud-spots">Loud Spots</a> in the Theory of Operation.</span>
         </div>
       </li>
       <li>

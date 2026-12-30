@@ -852,7 +852,7 @@
     <ol>
       <li><strong>Measure.</strong> One pass of FFmpeg's <code>ebur128</code> filter reports short-term loudness (EBU Tech 3341: K-weighted, 3 s window, no gating) every 100 ms, with momentary loudness and the file's integrated loudness. Each short-term value describes the 3 s ending at its hop; WaxOn re-centres it on the middle of that window.</li>
       <li><strong>Find typical.</strong> A hop counts as speech when its short-term loudness is within 20 LU of the integrated loudness (the BS.1770 relative gate) and its momentary loudness is above −70 LUFS. Typical is the <em>median</em> of the speech hops, not the integrated loudness: integrated loudness is an energy average, which a single loud stretch pulls up, while the median moves only when most of the file does. Silence, however much of the file it is, takes no part.</li>
-      <li><strong>Draw the line.</strong> The line is typical plus <strong>Above Typical</strong> (+2 to +8 LU, default +4). Each speech hop above the line is given a cut equal to how far above it is; every other speech hop gets 0 dB.</li>
+      <li><strong>Draw the line.</strong> The line is typical plus the <strong>Threshold</strong> (+2 to +8 LU, default +4). Each speech hop above the line is given a cut equal to how far above it is; every other speech hop gets 0 dB.</li>
       <li><strong>Hold through silence.</strong> A hop gated out as silence has no cut of its own. It takes the cut of the speech on either side, interpolated across the gap. This is what keeps pauses from pumping: a pause inside a loud stretch stays down with it, and a pause in ordinary speech stays at 0 dB.</li>
       <li><strong>Shape the curve.</strong> A minimum filter over ±1 s starts each cut a second before its stretch and holds it a second after, since the whole file is available in advance. A Gaussian (σ = 0.5 s) then smooths the steps away. The curve is clamped at 0 dB, so it can only cut. The result works like a slow hand on a fader rather than a compressor: it follows 3 s loudness, not syllables.</li>
       <li><strong>Apply it.</strong> WaxOn writes the curve as a 1 kHz control signal and FFmpeg multiplies the audio by it with <code>amultiply</code>, after resampling it to the audio's rate. The resampler leaves a ripple of about 10<sup>−5</sup> on a gain of exactly 1, so every value within 10<sup>−4</sup> of unity (under 0.001 dB) is put back to exactly 1 with <code>aeval</code>. Without that, the parts the stage does not touch would differ from the input in their last bits. Both channels of a stereo file take the same gain, so the image does not move. The control signal is written a second longer than the audio and the output's length is checked against the input's, since <code>amultiply</code> stops at the shorter of its inputs.</li>
@@ -1132,7 +1132,7 @@
           <td>Off</td>
         </tr>
         <tr>
-          <td>Above Typical (Loud Spots)</td>
+          <td>Threshold (Loud Spots)</td>
           <td>+2 → +8 LU (1 LU steps)</td>
           <td>+4 LU</td>
         </tr>

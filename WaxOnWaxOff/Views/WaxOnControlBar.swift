@@ -56,16 +56,16 @@ struct WaxOnControlBar: View {
                     )
                 } else {
                     SignalChainKnobCell(
-                        label: "ABOVE TYPICAL",
+                        label: "THRESHOLD",
                         valueLabel: String(format: "+%.0f LU", viewModel.settings.loudSpotsThreshold),
-                        caption: "Lower catches more",
+                        caption: "over typical speech",
                         value: Binding(
                             get: { Self.knobPosition(threshold: viewModel.settings.loudSpotsThreshold) },
                             set: { viewModel.settings.loudSpotsThreshold = Self.threshold(knobPosition: $0) }
                         ),
                         step: 1.0 / Self.thresholdSteps,
                         enabled: viewModel.settings.leveling == .loudSpots,
-                        help: "How far above the file's typical speech level a stretch may get before Loud Spots turns it down to that line."
+                        help: "How far above the file's typical speech level a stretch may get before Loud Spots turns it down to that line. A lower value catches more."
                     )
                 }
             }
